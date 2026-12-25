@@ -4,56 +4,89 @@
 six-band equalizers, AI noise reduction, USB audio, a voice recorder and FreeDV,
 designed and debugged in conversation against a live radio.*
 
-New features for the HF Signals **sBitx v3** (Raspberry Pi, GTK3, Debian Buster).
-Built on https://github.com/afarhan/sbitx. Only these files differ from upstream:
-`sbitx.c`, `sbitx_gtk.c`, `usbaudio.c/.h`, `ainr.c/.h`, `freedv_ext.c/.h` and the `Makefile`.
+New features for the HF Signals **sBitx v3** (Raspberry Pi, GTK3).
+Built on https://github.com/afarhan/sbitx.
 
 ## Features
-* Six-band RX and TX equalizers (touch-screen popup, +/-20 dB)
-* Noise reduction without the metallic sound: NRVL, NBVL, FMNT, FVLY, plus AINR (RNNoise AI)
+* Six-band RX and TX equalizers (touch-screen popup, +/-20 dB), with EQ ON / FLAT
+* Noise reduction without the metallic sound: NRVL, NBVL, FMNT, FVLY, plus AINR (RNNoise AI).
+  FMNT/FVLY and AINR carry the December 2026 refinements (see `CHANGELOG.md`)
+* Notch filter (NOTC / NWTH / NFRQ) and contour filter (CONT / CONW / CFRQ), drawn on the spectrum
+* Audio boost (ABST) and MIC compression (MCMP)
 * PWR / SWR / ALC / DRV meters together; TX spectrum trace (USB right, LSB left)
-* SWR sweep with average and standard deviation
-* USB speaker, USB microphone and USB PTT
-* Five-channel voice recorder with waveform, erase and WAV export
+* SWR sweep with average and standard deviation, protected against an accidental sweep
+* USB speaker (USBS), USB microphone (USBM) and USB PTT, each switching on its own;
+  the USB card keeps its slot at switch-on
+* VOX with threshold and hang time, from the radio, USB or remote microphone
+* Five-channel voice recorder with waveform, playback over the transmitter, erase,
+  and **EXPT**: the recording saved as a WAV file to a USB stick
+* Every filter and level set to 0 reads OFF
 * About 10 ms TX to RX release and a fast AGC recovery after transmit
-* Optional FreeDV (700D, 700E, 1600) inside the radio, or as a standalone program
+* FreeDV 700D, 700E, 1600, RADE and RAD2 (RADE V2) inside the radio
+* **Remote operation** from a laptop, phone or tablet: an exact copy of the radio screen
+  in the browser, with receive audio, transmit from the browser microphone, VOX, headset,
+  USB speaker and microphone on the laptop, the voice recorder and EXPT, and a switch (SCRN)
+  to turn the radio's own screen and speaker off
+* **One-command install**, automatic backup (on the Pi and a USB stick) and one-command restore
 
-Not yet done: BW shift display on screen, separate RX/TX bandwidth selection.
+## Install - one command
+Needs the standard sBitx software in `~/sbitx`.
 
-## Install (radio only)
-Needs the sBitx base software in `~/sbitx`.
+1. Download this repository (**Code > Download ZIP**) and extract it on the laptop.
+2. Copy the folder `raju1966-SBitx-VU3RHU` to the radio's home folder with WinSCP
+   (see the manual, section 15).
+3. On the radio, in a terminal (or WinSCP's terminal):
 ```
-git clone https://github.com/raju1966/raju1966-SBitx-VU3RHU.git
-cd raju1966-SBitx-VU3RHU
-bash install.sh
-cd ~/sbitx && ./sbitx
+cd ~/raju1966-SBitx-VU3RHU && { [ -f install.sh ] || cd raju1966-SBitx-VU3RHU; } && bash install.sh
 ```
-The installer backs up `~/sbitx` first (`~/sbitx_backup_<date>`).
+That one command does everything:
+* backs up your whole `~/sbitx` first: a folder and a single `.tar.gz` file on the Pi, and
+  the same file on a USB stick if one is plugged in
+* builds codec2 for FreeDV from the source bundled here (no download, no cmake)
+* builds RADE V1 and V2 from the RADE and Opus source bundled here (no download, no cmake)
+  and checks both decode on the Pi
+* installs the new radio files and the remote-operation page
+* builds the radio (no `make clean`: the working program is kept until the new one has built)
+  and restarts it
+* sets up HTTPS, which the browser needs before it allows the microphone
+Nothing is downloaded; it works on Debian Buster as well as later releases.
+The whole install takes about 20-30 minutes on a Pi 4, most of it RADE. It is safe to run again. If a USB sound card is used, restart the Pi once afterwards.
 
-## Install with FreeDV in the radio
+## Remote operation
+On the laptop, phone or tablet, on the same network as the radio, open
 ```
-bash freedv/install_freedv.sh
+https://<radio address>:8443/m.html
 ```
-Builds codec2 from GitHub (10-20 minutes, once), then installs and builds the radio.
+for example `https://192.168.1.17:8443/m.html`. Accept the certificate warning the first time.
+Press Ctrl-F5 after every update. See the manual, section 15.
+
+## Check FreeDV and RADE on your radio
+```
+cd ~/raju1966-SBitx-VU3RHU/tools/sbitx-fdv-check && bash check.sh
+```
+Reports the operating system, whether the radio is built with codec2, a 700D / 700E / 1600
+loopback test, and whether RADE loads and keeps up in real time. It changes nothing.
 
 ## Standalone FreeDV
 ```
 bash standalone/install_standalone.sh
 ```
 
-## Back up and go back
-```
-cp -r ~/sbitx ~/sbitx_backup_$(date +%Y%m%d)
-cd ~ && mv sbitx sbitx_new && cp -r sbitx_backup_YYYYMMDD sbitx
-```
+## Installing again, updating, new SD card, going back
+| Situation | Do |
+|---|---|
+| Install stopped part way, or something is wrong | Run the same install command again. It is always safe. |
+| Newer version on GitHub | In WinSCP delete the old `raju1966-SBitx-VU3RHU` folder in `/home/pi`, copy the new one in, run the install command |
+| New SD card or new Pi | Standard sBitx software first, then the install command, then `bash ~/raju1966-SBitx-VU3RHU/restore.sh --settings` to bring back your settings, logbook and recordings |
+| Back to the earlier radio | `bash ~/raju1966-SBitx-VU3RHU/restore.sh`, then type the number of the backup (the oldest is marked "before your first install") |
 
-## USB audio
-The installer keeps a USB sound card at card number 5, so it can stay plugged in when the radio is switched on.
-Restart the Pi once after installing, and check with `cat /proc/asound/cards`. If you installed before 13 November 2026,
-run `bash fix_usb_audio.sh` once and restart. Then tap USBS / USBM (menu M4).
+Backups are made by the installer every time, before it changes anything: a folder and a
+`.tar.gz` file in `/home/pi`, and the file on a USB stick if one is plugged in. To keep one on
+the laptop, drag the `.tar.gz` file to Downloads with WinSCP. Your current version is moved
+aside by `restore.sh`, never deleted. Full steps: manual, sections 2.2 and 2.3.
 
 ## Manual
-Full illustrated user manual: `docs/sBitx_User_Manual.pdf`.
+Full illustrated user manual: `docs/sBitx_User_Manual.pdf` (Word version alongside).
 
 ## More information
 * [User manual (PDF)](docs/sBitx_User_Manual.pdf): all features, recommended settings and install steps

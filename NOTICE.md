@@ -56,8 +56,14 @@ repository as a whole, which is GPL-3.0.
 
 * **RNNoise**: BSD-style licence. Keep `rnnoise/COPYING` with the code. The model
   file `data/rnnoise_weights.bin` is the trained model published by Xiph.Org.
-* **codec2 / FreeDV**: LGPL-2.1. Not included here; the scripts fetch it from
-  https://github.com/drowe67/codec2 and link to it as a shared library.
+* **codec2 / FreeDV**: LGPL-2.1. Its unmodified source is bundled as
+  `freedv/codec2-main.zip` (from https://github.com/drowe67/codec2) and the radio links to it
+  as a shared library.
+* **RADE** (https://github.com/freedv/rade_c): BSD 2-Clause. Its unmodified source is bundled
+  in `freedv/rade/rade-src-1.tar.xz` and `rade-src-2.tar.xz`, with its `LICENSE`.
+* **Opus 1.6.1** (Xiph.Org): BSD 3-Clause. The unmodified release `freedv/rade/opus-1.6.1.tar.gz`
+  is bundled, with its `COPYING`; the build raises one buffer size for RADE V2, as RADE's
+  own build does.
 * **ft8_lib**: part of the upstream sBitx project, under its own licence.
 
 ## 5. Amateur radio use

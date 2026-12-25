@@ -1,0 +1,2530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>sBitx</title>
+<style>
+:root{--bg:#000;--box:#0a1a3a;--boxon:#123a6a;--ink:#dff0ff;--dim:#6f90b0;
+      --line:#1d3a5c;--tx:#c62828;--ok:#2e7d32;--accent:#2196f3}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;
+  font:13px/1.2 ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif}
+#wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;flex:none;flex-shrink:0;width:800px;height:480px;
+  background:#02060f;transform-origin:center center;overflow:hidden}
+
+.fld{position:absolute;background:var(--box);border:1px solid var(--line);
+  border-radius:3px;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;overflow:hidden;cursor:pointer;user-select:none}
+.fld .lb{font-size:10px;color:#56b6f5;letter-spacing:.3px;line-height:1.1}
+.fld .vl{font-size:13px;color:#fff;font-weight:600;line-height:1.1}
+.fld.on{background:var(--boxon);border-color:#3f8fd0}
+.fld.act:active{background:#1d4e8a}
+.fld.selfld{outline:1px solid var(--accent);outline-offset:-1px}
+.fld[data-kind="txt"]{justify-content:center;background:#02060f}
+.fld[data-kind="txt"] .lb{font-size:9px;color:#3f6f9c}
+.fld[data-kind="txt"] .vl{font-size:11px;color:#8fe39b}
+.fld{touch-action:none}
+#freq{touch-action:none}
+.fld.hide{display:none}
+.mbox .lb{font-size:9px}
+.mbox .vl{font-size:12px}
+
+#freq{position:absolute;left:595px;top:0px;width:155px;height:40px;background:#02060f;border:1px solid var(--line);
+  border-radius:3px;display:flex;flex-direction:column;align-items:flex-start;
+  justify-content:center;padding-left:6px;font-variant-numeric:tabular-nums}
+#vfob{font-size:11px;color:#56b6f5;line-height:1.1}
+#vfoa{font-size:24px;font-weight:600;color:#fff;line-height:1.05}
+
+/* PWR SWR ALC DRV, the four bars under the waterfall */
+#meters{position:absolute;left:360px;top:380px;width:385px;height:48px;display:flex;flex-direction:column;
+  justify-content:space-between;padding:1px 0}
+.mrow{display:flex;align-items:center;gap:4px;height:10px}
+.mrow .mn{width:26px;font-size:9px;color:#56b6f5;flex:none}
+.mrow .mt{flex:1;height:8px;border:1px solid #2b5278;position:relative;overflow:hidden;
+  background:linear-gradient(90deg,#1b6b2a 0%,#1b6b2a 45%,#8a7b1e 45%,#8a7b1e 70%,#8a2020 70%)}
+.mrow .mf{position:absolute;inset:0;background:#02060f;left:0;transform-origin:right center}
+.mrow .mv{width:44px;text-align:right;font-size:9px;color:#8fe39b;flex:none}
+#console{position:absolute;left:5px;top:100px;width:350px;height:325px;background:#02060f;border:1px solid var(--line);
+  border-radius:3px;padding:3px 5px;font:11px/1.35 ui-monospace,Menlo,monospace;
+  color:#4ad07a;overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#2b5278 #02060f}
+#console::-webkit-scrollbar{width:9px}
+#console::-webkit-scrollbar-track{background:#02060f}
+#console::-webkit-scrollbar-thumb{background:#2b5278;border-radius:5px}
+#console::-webkit-scrollbar-thumb:hover{background:#3f8fd0}
+.cline{white-space:pre;overflow:hidden;text-overflow:ellipsis}
+/* messages wrap instead of being cut off; FT8 decode columns stay on one line */
+#console:not(.ft8) .cline, #console .cline.note{white-space:pre-wrap;overflow-wrap:anywhere;text-overflow:clip}
+/* in FT8 a decode is a thing you can act on */
+#console.ft8 .cline{cursor:pointer;border-radius:2px}
+#console.ft8 .cline:hover{background:rgba(33,150,243,.18)}
+#console .cline.pick{background:rgba(33,150,243,.32);color:#fff}
+#console .cline.note{color:#d8a33a}
+#spectrum{position:absolute;left:360px;top:100px;width:435px;height:70px;background:#02060f}
+#splbl{position:absolute;left:360px;top:100px;width:435px;height:70px;pointer-events:none;font-size:9px;color:#56b6f5;visibility:hidden}
+#splbl .s1{position:absolute;left:2px;top:0}
+#splbl .s2{position:absolute;left:2px;top:28%}
+#splbl .s3{position:absolute;left:2px;bottom:1px}
+#fqlbl{position:absolute;left:360px;top:159px;width:435px;height:11px;pointer-events:none;display:flex;
+  justify-content:space-between;padding:0 3px;font-size:9px;color:#7fb4e0}
+#waterfall{position:absolute;left:360px;top:170px;width:435px;height:208px;background:#02060f}
+#wfL,#wfR{position:absolute;pointer-events:none;font-size:10px;z-index:5;
+  text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap}
+#wfL{color:#9ccbf0}
+#wfR{color:#6ee88a}
+#wfB{position:absolute;pointer-events:none;z-index:5;font-size:10px;
+  text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap;
+  color:#d8e8f6;text-align:right;line-height:1.25;font-variant-numeric:tabular-nums}
+#wfB b{color:#7fc4ff;font-weight:600;margin-right:4px}
+#menubtn{position:absolute;left:753px;top:383px;width:45px;height:45px;background:#7a3b00;border:1px solid #c06000;
+  border-radius:3px;display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;color:#ffd9a0;cursor:pointer;user-select:none}
+#kbdbtn{position:absolute;left:753px;top:433px;width:45px;height:45px;background:var(--box);border:1px solid var(--line);
+  border-radius:3px;display:flex;align-items:center;justify-content:center;
+  font-size:11px;color:var(--dim);cursor:pointer;user-select:none}
+
+#f_TX.live{background:var(--tx);border-color:#ff7676}
+#f_RX.live{background:var(--ok);border-color:#7fdf8f}
+
+
+/* six bands, -20..+20 dB, the same fields the radio's own EQ panel writes */
+#eq{position:absolute;left:5px;right:5px;bottom:5px;height:176px;background:#06101f;
+  border:1px solid var(--accent);border-radius:4px;display:none;
+  flex-direction:column;padding:4px 7px;z-index:21}
+#logbk{position:absolute;left:5px;right:5px;top:100px;bottom:5px;background:#06101f;
+  border:1px solid var(--accent);border-radius:4px;display:none;
+  flex-direction:column;padding:4px 7px;z-index:22}
+#logbk.show{display:flex}
+#logrows{flex:1;min-height:0;overflow-y:auto;overflow-x:auto;
+  font:11px/1.45 ui-monospace,Menlo,monospace;color:#cfe6ff;
+  -webkit-overflow-scrolling:touch;touch-action:pan-y;
+  scrollbar-width:thin;scrollbar-color:#2b5278 #06101f}
+#logrows::-webkit-scrollbar{width:9px;height:9px}
+#logrows::-webkit-scrollbar-thumb{background:#2b5278;border-radius:5px}
+#logrows div{white-space:pre;padding:1px 2px;border-bottom:1px solid #0e2135}
+#logrows div:nth-child(odd){background:rgba(33,150,243,.05)}
+.eqpair{flex:1;min-height:0;display:flex;gap:10px}
+.eqside{flex:1;min-width:0;display:flex;flex-direction:column;
+  border:1px solid #10263c;border-radius:3px;padding:3px 4px}
+/* Flat: the bars are locked, and look it */
+.eqside.locked .eqcols{opacity:.45}
+.eqside.locked .eqtrack{cursor:not-allowed}
+.eqside.focus{border-color:#2b5278;background:rgba(33,150,243,.04)}
+.eqsh{flex:none;display:flex;align-items:center;gap:6px;padding-bottom:2px}
+.eqname{font-size:11px;font-weight:700;color:#7fc4ff;letter-spacing:.5px}
+.eqhint{font-size:9px;color:#4d7ca8;margin-left:10px}
+#eq.show{display:flex}
+.eqh{flex:none;display:flex;align-items:center;gap:8px;font-size:11px;color:#56b6f5;
+  padding-bottom:3px;border-bottom:1px solid var(--line);margin-bottom:3px}
+.eqbtn{border:1px solid var(--line);border-radius:3px;padding:2px 8px;cursor:pointer;
+  color:var(--dim);font-size:10px}
+.eqbtn.on{background:#6cc0ff;border-color:#b5e0ff;color:#00131f;font-weight:600}   /* light blue: the one selected */
+.eqx{margin-left:auto;color:var(--dim);cursor:pointer;font-size:18px;padding:0 4px}
+.eqb{flex:1;min-height:0;display:flex;align-items:stretch;gap:6px;padding-top:4px}
+.eqscale{flex:none;width:24px;display:flex;flex-direction:column;
+  justify-content:space-between;font-size:8px;color:#4d7ca8;text-align:right;
+  padding:9px 2px 11px 0;font-variant-numeric:tabular-nums}
+.eqcols{flex:1;min-height:0;display:flex;align-items:stretch;gap:5px;touch-action:none;overscroll-behavior:contain}
+.eqc{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:1px;
+  touch-action:none;cursor:ns-resize}
+.eqc .eqv{flex:none;font-size:10px;color:#fff;font-variant-numeric:tabular-nums;line-height:1}
+.eqc .eql{flex:none;font-size:9px;color:#56b6f5;line-height:1}
+.eqtrack{flex:1;min-height:0;width:100%;position:relative;background:#02060f;
+  border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.eqtrack .grid{position:absolute;left:0;right:0;height:1px;background:#102236}
+.eqtrack .grid.major{background:#1d3a5c}
+.eqtrack .zero{position:absolute;left:0;right:0;top:50%;height:1px;background:#3c6894}
+.eqfill{position:absolute;left:1px;right:1px;border-radius:1px;
+  background:linear-gradient(180deg,#5ab6ff,#1e7fd0)}
+.eqfill.cut{background:linear-gradient(180deg,#d8922e,#a66a12)}
+.eqc.live .eqtrack, .eqc.sel .eqtrack{border-color:var(--accent)}
+.eqc.sel .eqv{color:var(--accent)}
+.eqc:focus{outline:none}
+.eqfill{box-shadow:0 0 0 1px rgba(255,255,255,.35) inset}
+
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:6px;
+  background:#06101f;border-top:1px solid var(--line);z-index:30}
+#bar button{flex:1;min-height:52px;font:600 14px/1 inherit;color:var(--ink);
+  background:#0e1b2e;border:1px solid var(--line);border-radius:8px;letter-spacing:1px}
+#ptt{flex:3!important}
+#ptt.live{background:var(--tx);border-color:#ff8a8a;color:#fff}
+#bar button.sel{border-color:var(--accent);color:var(--accent)}
+#volbox{flex:2;min-height:52px;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:2px;background:#0e1b2e;border:1px solid var(--line);
+  border-radius:8px;padding:0 8px}
+#volbox span{font-size:10px;color:var(--dim)}
+#volbox input{width:100%;accent-color:var(--accent)}
+#st{position:fixed;top:0;left:0;right:0;height:18px;background:#06101f;
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;
+  padding:0 8px;font-size:11px;color:var(--dim);z-index:30}
+#dot{width:7px;height:7px;border-radius:50%;background:#b58900}
+#dot.on{background:#2e7d32} #dot.off{background:#c62828}
+
+#gate{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;padding:24px;z-index:99}
+#gate input{font:inherit;padding:13px;border-radius:8px;border:1px solid var(--line);
+  background:#0a1a3a;color:#fff;width:min(300px,80vw);text-align:center}
+#gate button{font:inherit;padding:13px;border-radius:8px;border:1px solid var(--line);
+  background:#0e1b2e;color:var(--ink);width:min(300px,80vw)}
+#gate p{color:var(--dim);max-width:330px;text-align:center;margin:0;font-size:12px}
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div style="font-size:18px;font-weight:600">sBitx</div>
+  <input id="key" type="password" placeholder="passkey" autocomplete="current-password">
+  <button id="go">Connect</button>
+  <p id="gatemsg">The passkey the radio uses for its web page. Sound and microphone
+     start after you tap, because browsers allow them only after a gesture.</p>
+</div>
+
+<div id="st"><span id="dot"></span><span id="state">connecting</span>
+  <span style="margin-left:auto" id="clk">--:--:--Z</span></div>
+
+<div id="wrap"><div id="stage">
+  <div id="freq"><div id="vfob">B:--.---.---</div><div id="vfoa">A:--.---.---</div></div>
+  <div id="console"></div>
+  <div id="splbl">
+    <span class="s1" id="sTop"></span><span class="s2" id="sMid"></span><span class="s3" id="nfdb">NF -- dB</span>
+  </div>
+  <div id="fqlbl"><span id="fqL"></span><span id="fqM"></span><span id="fqR"></span></div>
+  <canvas id="spectrum" width="435" height="70"></canvas>
+  <div id="wfL"></div><div id="wfR"></div><div id="wfB"></div>
+  <canvas id="waterfall" width="435" height="255"></canvas>
+  <div id="meters">
+    <div class="mrow"><span class="mn">PWR</span><span class="mt"><i class="mf" id="bPWR"></i></span><span class="mv" id="vPWR">0.0 W</span></div>
+    <div class="mrow"><span class="mn">SWR</span><span class="mt"><i class="mf" id="bSWR"></i></span><span class="mv" id="vSWR">1.0</span></div>
+    <div class="mrow"><span class="mn">ALC</span><span class="mt"><i class="mf" id="bALC"></i></span><span class="mv" id="vALC">0 %</span></div>
+    <div class="mrow"><span class="mn">DRV</span><span class="mt"><i class="mf" id="bDRV"></i></span><span class="mv" id="vDRV">0 %</span></div>
+  </div>
+  <div id="mrow"></div>
+  <div id="menubtn">MENU</div>
+  <div id="kbdbtn">KBD</div>
+<div class="fld" id="f_MODE" data-label="MODE" data-cmd="r1:mode" data-kind="sel" data-opts="USB/LSB/CW/CWR/FT8/AM/DIGITAL/2TONE" style="left:5px;top:5px;width:40px;height:40px"><div class="lb">MODE</div><div class="vl"></div></div>
+<div class="fld" id="f_10M" data-label="10M" data-cmd="#10m" data-kind="band" data-band="28400000" style="left:50px;top:5px;width:40px;height:40px"><div class="lb">10M</div><div class="vl"></div></div>
+<div class="fld" id="f_12M" data-label="12M" data-cmd="#12m" data-kind="band" data-band="24950000" style="left:90px;top:5px;width:40px;height:40px"><div class="lb">12M</div><div class="vl"></div></div>
+<div class="fld" id="f_15M" data-label="15M" data-cmd="#15m" data-kind="band" data-band="21300000" style="left:130px;top:5px;width:40px;height:40px"><div class="lb">15M</div><div class="vl"></div></div>
+<div class="fld" id="f_17M" data-label="17M" data-cmd="#17m" data-kind="band" data-band="18120000" style="left:170px;top:5px;width:40px;height:40px"><div class="lb">17M</div><div class="vl"></div></div>
+<div class="fld" id="f_20M" data-label="20M" data-cmd="#20m" data-kind="band" data-band="14200000" style="left:210px;top:5px;width:40px;height:40px"><div class="lb">20M</div><div class="vl"></div></div>
+<div class="fld" id="f_30M" data-label="30M" data-cmd="#30m" data-kind="band" data-band="10120000" style="left:250px;top:5px;width:40px;height:40px"><div class="lb">30M</div><div class="vl"></div></div>
+<div class="fld" id="f_40M" data-label="40M" data-cmd="#40m" data-kind="band" data-band="7100000" style="left:290px;top:5px;width:40px;height:40px"><div class="lb">40M</div><div class="vl"></div></div>
+<div class="fld" id="f_80M" data-label="80M" data-cmd="#80m" data-kind="band" data-band="3700000" style="left:330px;top:5px;width:40px;height:40px"><div class="lb">80M</div><div class="vl"></div></div>
+<div class="fld" id="f_REC" data-label="REC" data-cmd="#record" data-kind="tog" style="left:380px;top:5px;width:40px;height:40px"><div class="lb">REC</div><div class="vl"></div></div>
+<div class="fld" id="f_WEB" data-label="WEB" data-cmd="#web" data-kind="panel" style="left:420px;top:5px;width:40px;height:40px"><div class="lb">WEB</div><div class="vl"></div></div>
+<div class="fld" id="f_SET" data-label="SET" data-cmd="#set" data-kind="panel" style="left:460px;top:5px;width:40px;height:40px"><div class="lb">SET</div><div class="vl"></div></div>
+<div class="fld" id="f_RIT" data-label="RIT" data-cmd="#rit" data-kind="tog" style="left:515px;top:5px;width:40px;height:40px"><div class="lb">RIT</div><div class="vl"></div></div>
+<div class="fld" id="f_STEP" data-label="STEP" data-cmd="#step" data-kind="sel" data-opts="10K/1K/500H/100H/10H" style="left:555px;top:5px;width:40px;height:40px"><div class="lb">STEP</div><div class="vl"></div></div>
+<div class="fld" id="f_AUDIO" data-label="AUDIO" data-cmd="r1:volume" data-kind="num" data-min="0" data-max="100" data-step="1" style="left:755px;top:5px;width:40px;height:40px"><div class="lb">AUDIO</div><div class="vl"></div></div>
+<div class="fld" id="f_CALL" data-label="CALL" data-cmd="#contact_callsign" data-kind="txt" data-maxlen="11" style="left:5px;top:50px;width:85px;height:20px"><div class="lb">CALL</div><div class="vl"></div></div>
+<div class="fld" id="f_SENT" data-label="SENT" data-cmd="#rst_sent" data-kind="txt" data-maxlen="7" style="left:90px;top:50px;width:50px;height:20px"><div class="lb">SENT</div><div class="vl"></div></div>
+<div class="fld" id="f_RECV" data-label="RECV" data-cmd="#rst_received" data-kind="txt" data-maxlen="7" style="left:140px;top:50px;width:50px;height:20px"><div class="lb">RECV</div><div class="vl"></div></div>
+<div class="fld" id="f_EXCH" data-label="EXCH" data-cmd="#exchange_received" data-kind="txt" data-maxlen="7" style="left:190px;top:50px;width:50px;height:20px"><div class="lb">EXCH</div><div class="vl"></div></div>
+<div class="fld" id="f_NR" data-label="NR" data-cmd="#exchange_sent" data-kind="txt" data-maxlen="7" style="left:240px;top:50px;width:50px;height:20px"><div class="lb">NR</div><div class="vl"></div></div>
+<div class="fld" id="f_SAVE" data-label="SAVE" data-cmd="#enter_qso" data-kind="act" style="left:290px;top:50px;width:40px;height:40px"><div class="lb">SAVE</div><div class="vl"></div></div>
+<div class="fld" id="f_WIPE" data-label="WIPE" data-cmd="#wipe" data-kind="act" style="left:330px;top:50px;width:40px;height:40px"><div class="lb">WIPE</div><div class="vl"></div></div>
+<div class="fld" id="f_QRZ" data-label="QRZ" data-cmd="#mfqrz" data-kind="act" style="left:370px;top:50px;width:40px;height:40px"><div class="lb">QRZ</div><div class="vl"></div></div>
+<div class="fld" id="f_LOG" data-label="LOG" data-cmd="#logbook" data-kind="act" style="left:410px;top:50px;width:40px;height:40px"><div class="lb">LOG</div><div class="vl"></div></div>
+<div class="fld" id="f_SCRN" data-label="SCRN" data-cmd="" data-kind="press" style="left:460px;top:50px;width:40px;height:40px"><div class="lb">SCRN</div><div class="vl"></div></div>
+<div class="fld" id="f_SPLIT" data-label="SPLIT" data-cmd="#split" data-kind="tog" style="left:515px;top:50px;width:40px;height:40px"><div class="lb">SPLIT</div><div class="vl"></div></div>
+<div class="fld" id="f_VFO" data-label="VFO" data-cmd="#vfo" data-kind="sel" data-opts="A/B" style="left:555px;top:50px;width:40px;height:40px"><div class="lb">VFO</div><div class="vl"></div></div>
+<div class="fld" id="f_SPAN" data-label="SPAN" data-cmd="#span" data-kind="sel" data-opts="25K/10K/6K/2.5K" style="left:595px;top:50px;width:40px;height:40px"><div class="lb">SPAN</div><div class="vl"></div></div>
+<div class="fld" id="f_AGC" data-label="AGC" data-cmd="r1:agc" data-kind="sel" data-opts="OFF/SLOW/MED/FAST" style="left:635px;top:50px;width:40px;height:40px"><div class="lb">AGC</div><div class="vl"></div></div>
+<div class="fld" id="f_BW" data-label="BW" data-cmd="#bw" data-kind="num" data-min="50" data-max="5000" data-step="50" style="left:675px;top:50px;width:40px;height:40px"><div class="lb">BW</div><div class="vl"></div></div>
+<div class="fld" id="f_DRIVE" data-label="DRIVE" data-cmd="tx_power" data-kind="num" data-min="1" data-max="100" data-step="1" style="left:715px;top:50px;width:40px;height:40px"><div class="lb">DRIVE</div><div class="vl"></div></div>
+<div class="fld" id="f_IF" data-label="IF" data-cmd="r1:gain" data-kind="num" data-min="0" data-max="100" data-step="1" style="left:755px;top:50px;width:40px;height:40px"><div class="lb">IF</div><div class="vl"></div></div>
+<div class="fld" id="f_TEXT" data-label="TEXT" data-cmd="#text_in" data-kind="txt" data-maxlen="128" style="left:5px;top:70px;width:285px;height:20px"><div class="lb">TEXT</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_CW_DELAY" data-label="CW_DELAY" data-cmd="" data-kind="num" data-step="50" data-min="50" data-max="1000" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">CW_DELAY</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_CW_INPUT" data-label="CW_INPUT" data-cmd="" data-kind="sel" data-opts="IAMBIC/IAMBICB/STRAIGHT" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">CW_INPUT</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_ESC" data-label="ESC" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">ESC</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F1" data-label="F1" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F1</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F10" data-label="F10" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F10</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F11" data-label="F11" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F11</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F12" data-label="F12" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F12</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F2" data-label="F2" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F2</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F3" data-label="F3" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F3</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F4" data-label="F4" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F4</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F5" data-label="F5" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F5</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F6" data-label="F6" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F6</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F7" data-label="F7" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F7</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F8" data-label="F8" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F8</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_F9" data-label="F9" data-cmd="" data-kind="act" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">F9</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_FT8_AUTO" data-label="FT8_AUTO" data-cmd="" data-kind="tog" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">FT8_AUTO</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_FT8_REPEAT" data-label="FT8_REPEAT" data-cmd="" data-kind="num" data-step="1" data-min="1" data-max="10" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">FT8_REPEAT</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_FT8_TX1ST" data-label="FT8_TX1ST" data-cmd="" data-kind="tog" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">FT8_TX1ST</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_HIGH" data-label="HIGH" data-cmd="" data-kind="num" data-step="50" data-min="100" data-max="10000" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">HIGH</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_LOW" data-label="LOW" data-cmd="" data-kind="num" data-step="50" data-min="100" data-max="4000" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">LOW</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_MIC" data-label="MIC" data-cmd="" data-kind="num" data-step="1" data-min="0" data-max="100" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">MIC</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_PITCH" data-label="PITCH" data-cmd="" data-kind="num" data-step="10" data-min="100" data-max="3000" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">PITCH</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_RX" data-label="RX" data-cmd="" data-kind="ptt" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">RX</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_SIDETONE" data-label="SIDETONE" data-cmd="" data-kind="num" data-step="5" data-min="0" data-max="100" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">SIDETONE</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_TX" data-label="TX" data-cmd="" data-kind="ptt" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">TX</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_TX_PITCH" data-label="TX_PITCH" data-cmd="" data-kind="num" data-step="10" data-min="300" data-max="3000" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">TX_PITCH</div><div class="vl"></div></div>
+<div class="fld mfld hide" id="f_WPM" data-label="WPM" data-cmd="" data-kind="num" data-step="1" data-min="1" data-max="50" style="left:0px;top:0px;width:40px;height:40px"><div class="lb">WPM</div><div class="vl"></div></div>
+
+  <div id="logbk">
+    <div class="eqh"><span>Logbook</span>
+      <span class="eqhint" id="logcount"></span>
+      <span class="eqx" id="logClose">&times;</span></div>
+    <div id="logrows"></div>
+  </div>
+  <div id="eq">
+    <div class="eqh"><span id="eqTitle">Equalizer (dB)</span><span class="eqhint">drag a bar, scroll over it, or pick one and use the arrow keys</span>
+      <span class="eqx" id="eqClose">&times;</span></div>
+    <div class="eqpair">
+      <div class="eqside" id="eqsideR">
+        <div class="eqsh"><span class="eqname">RX</span>
+          <span class="eqbtn" data-on="R">EQ OFF</span>
+          <span class="eqbtn" data-flat="R">Flat</span></div>
+        <div class="eqb">
+          <div class="eqscale"><span>+20</span><span>+10</span><span>0</span><span>&minus;10</span><span>&minus;20</span></div>
+          <div class="eqcols" id="eqBandsR"></div>
+        </div>
+      </div>
+      <div class="eqside" id="eqsideT">
+        <div class="eqsh"><span class="eqname">TX</span>
+          <span class="eqbtn" data-on="T">EQ OFF</span>
+          <span class="eqbtn" data-flat="T">Flat</span></div>
+        <div class="eqb">
+          <div class="eqscale"><span>+20</span><span>+10</span><span>0</span><span>&minus;10</span><span>&minus;20</span></div>
+          <div class="eqcols" id="eqBandsT"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div id="bar">
+  <button id="hset">HSET<br><span style="font-size:10px;color:#6f90b0">off</span></button>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const PAGES = {"1": [["NOTC", "notch", "tog"], ["NWTH", "notch_width", "sel:NARROW/MEDIUM/WIDE"], ["NFRQ", "notch_freq", "num:100,3000,10"], ["MCMP", "mic_comp", "num:0,20,1"]], "2": [["CONT", "contour", "tog"], ["CONW", "contour_width", "sel:NARROW/MEDIUM/WIDE"], ["CFRQ", "contour_freq", "num:100,3000,10"], ["ABST", "audio_boost", "num:0,20,1"]], "3": [["NBVL", "nb_threshold", "num:0,20,1"], ["NRVL", "nr_threshold", "num:0,20,1"], ["FMNT", "valley", "num:0,20,1"], ["FVLY", "formant_valley", "num:1,20,1"]], "4": [["AINR", "ai_nr", "num:0,20,1"], ["USBS", "usb_spk", "press"], ["USBM", "usb_mic", "press"], ["UPTT", "usb_ptt", "num:0,4,1"]], "5": [["CHAN", "rec_channel", "num:0,4,1"], ["RECD", "rec", "press"], ["PLAY", "play", "press"], ["VOLM", "rec_volume", "num:0,20,1"], ["ERAS", "rec_erase", "press"], ["EXPT", "rec_export", "press"]], "6": [["SWFR", "#sweep_freq_display", "freq"], ["SWIT", "sweep_iterations", "num:1,10,1"], ["SWPW", "sweep_drive", "num:30,50,1"], ["SWPT", "sweep", "press"]], "7": [["VOXT", "vox_on", "press"], ["VXTH", "vox_threshold", "num:0,20,1"], ["VXHT", "vox_hangtime", "num:0,20,1"]], "8": [["EQRX", "#eq_rx_open", "eq:rx"], ["EQTX", "#eq_tx_open", "eq:tx"]], "9": [["FDVM", "freedv", "press"], ["FDVS", "#freedv_status", "ro"], ["FDVW", "#freedv_window", "press"]]}, PAGEW = {"1": 48, "2": 48, "3": 48, "4": 48, "5": 42, "6": 48, "7": 48, "8": 48, "9": 48}, MROW = [465, 430, 36, 3];
+const MODES = {"FT8": {"menu": 0, "fields": [["CONSOLE", 5, 100, 350, 325], ["SPECTRUM", 360, 100, 435, 100], ["WATERFALL", 360, 200, 435, 225], ["ESC", 5, 433, 40, 45], ["F1", 50, 433, 50, 45], ["F2", 100, 433, 50, 45], ["F3", 150, 433, 50, 45], ["F4", 200, 433, 50, 45], ["F5", 250, 433, 50, 45], ["F6", 300, 433, 50, 45], ["F7", 350, 433, 50, 45], ["F8", 400, 433, 45, 45], ["FT8_REPEAT", 450, 433, 50, 45], ["FT8_TX1ST", 500, 433, 50, 45], ["FT8_AUTO", 550, 433, 50, 45], ["TX_PITCH", 600, 433, 73, 45], ["SIDETONE", 675, 433, 73, 45]]}, "CW": {"menu": 0, "fields": [["CONSOLE", 5, 100, 350, 270], ["SPECTRUM", 360, 100, 435, 70], ["WATERFALL", 360, 160, 435, 270], ["ESC", 5, 433, 40, 45], ["F1", 50, 433, 40, 45], ["F2", 90, 433, 40, 45], ["F3", 130, 433, 40, 45], ["F4", 170, 433, 40, 45], ["F5", 210, 433, 40, 45], ["F6", 250, 433, 40, 45], ["F7", 290, 433, 40, 45], ["F8", 330, 433, 40, 45], ["F9", 370, 433, 40, 45], ["F10", 410, 433, 45, 45], ["WPM", 455, 433, 45, 45], ["PITCH", 500, 433, 45, 45], ["CW_DELAY", 545, 433, 50, 45], ["CW_INPUT", 595, 433, 70, 45], ["SIDETONE", 665, 433, 70, 45]]}, "CWR": {"menu": 0, "fields": [["CONSOLE", 5, 100, 350, 270], ["SPECTRUM", 360, 100, 435, 70], ["WATERFALL", 360, 160, 435, 270], ["ESC", 5, 433, 40, 45], ["F1", 50, 433, 40, 45], ["F2", 90, 433, 40, 45], ["F3", 130, 433, 40, 45], ["F4", 170, 433, 40, 45], ["F5", 210, 433, 40, 45], ["F6", 250, 433, 40, 45], ["F7", 290, 433, 40, 45], ["F8", 330, 433, 40, 45], ["F9", 370, 433, 40, 45], ["F10", 410, 433, 45, 45], ["WPM", 455, 433, 45, 45], ["PITCH", 500, 433, 45, 45], ["CW_DELAY", 545, 433, 50, 45], ["CW_INPUT", 595, 433, 70, 45], ["SIDETONE", 665, 433, 70, 45]]}, "USB": {"menu": 1, "fields": [["CONSOLE", 5, 100, 350, 325], ["SPECTRUM", 360, 100, 435, 70], ["WATERFALL", 360, 170, 435, 255], ["MIC", 5, 430, 45, 45], ["LOW", 60, 430, 95, 45], ["HIGH", 160, 430, 95, 45], ["TX", 260, 430, 95, 45], ["RX", 360, 430, 95, 45]]}, "LSB": {"menu": 1, "fields": [["CONSOLE", 5, 100, 350, 325], ["SPECTRUM", 360, 100, 435, 70], ["WATERFALL", 360, 170, 435, 255], ["MIC", 5, 430, 45, 45], ["LOW", 60, 430, 95, 45], ["HIGH", 160, 430, 95, 45], ["TX", 260, 430, 95, 45], ["RX", 360, 430, 95, 45]]}, "AM": {"menu": 1, "fields": [["CONSOLE", 5, 100, 350, 325], ["SPECTRUM", 360, 100, 435, 70], ["WATERFALL", 360, 170, 435, 255], ["MIC", 5, 430, 45, 45], ["LOW", 60, 430, 95, 45], ["HIGH", 160, 430, 95, 45], ["TX", 260, 430, 95, 45], ["RX", 360, 430, 95, 45]]}, "NBFM": {"menu": 1, "fields": [["CONSOLE", 5, 100, 350, 325], ["SPECTRUM", 360, 100, 435, 70], ["WATERFALL", 360, 170, 435, 255], ["MIC", 5, 430, 45, 45], ["LOW", 60, 430, 95, 45], ["HIGH", 160, 430, 95, 45], ["TX", 260, 430, 95, 45], ["RX", 360, 430, 95, 45]]}, "default": {"menu": 0, "fields": [["CONSOLE", 5, 100, 350, 270], ["SPECTRUM", 360, 100, 435, 70], ["WATERFALL", 360, 170, 435, 200], ["F1", 5, 375, 90, 45], ["F2", 100, 375, 95, 45], ["F3", 200, 375, 100, 45], ["F4", 300, 375, 100, 45], ["F5", 400, 375, 100, 45], ["F6", 500, 375, 100, 45], ["F7", 600, 375, 100, 45], ["F8", 700, 375, 95, 45], ["F9", 5, 425, 95, 45], ["F10", 100, 425, 100, 45], ["F11", 200, 425, 100, 45], ["F12", 300, 425, 95, 45], ["LOW", 400, 425, 50, 45], ["HIGH", 475, 425, 50, 45], ["PITCH", 550, 425, 50, 45], ["SIDETONE", 600, 425, 95, 45]]}}, MODESPEC = {"CW_DELAY": "num:50,1000,50", "CW_INPUT": "sel:IAMBIC/IAMBICB/STRAIGHT", "ESC": "act", "F1": "act", "F10": "act", "F11": "act", "F12": "act", "F2": "act", "F3": "act", "F4": "act", "F5": "act", "F6": "act", "F7": "act", "F8": "act", "F9": "act", "FT8_AUTO": "tog", "FT8_REPEAT": "num:1,10,1", "FT8_TX1ST": "tog", "HIGH": "num:100,10000,50", "LOW": "num:100,4000,50", "MIC": "num:0,100,1", "PITCH": "num:100,3000,10", "RX": "ptt", "SIDETONE": "num:0,100,5", "TX": "ptt", "TX_PITCH": "num:300,3000,10", "WPM": "num:1,50,1"};
+// spectrum_plot[] is in dB and the radio sends it as value + waterfall_offset
+// (30), so a received bin converts straight back: dB = bin - 30.
+const WF_OFFSET = 30;
+// A fixed -20..+20 window only works if the noise floor happens to fall in
+// it. On the air the floor sits wherever the band puts it - -28 dB here -
+// and everything would be clipped off the bottom. The window keeps its 40 dB
+// span and rides the floor instead, so the floor is always near the bottom
+// and the signals above it fill the display.
+// The window sits just under the noise floor and reaches just over the
+// strongest signal in view, so whatever is on the band fills the height.
+// A fixed span wastes most of it: on 40m the floor is near -28 dB and FT8
+// sits 10-20 dB above it, which in a 40 dB window is a third of the screen.
+const DB_BELOW_FLOOR = 5, DB_MIN_SPAN = 18, DB_HEADROOM = 3;
+let DB_LO = -20, DB_HI = 20, peakDb = null;
+function setDbWindow(){
+  const base = floorValid ? floorDb : -20;
+  // always room for the -20 and +20 figures, as the radio's fixed scale has
+  DB_LO = Math.round(Math.min(base - DB_BELOW_FLOOR, -28));
+  const want = (peakDb === null ? DB_LO + DB_MIN_SPAN : peakDb + DB_HEADROOM);
+  DB_HI = Math.round(Math.max(DB_LO + DB_MIN_SPAN, want, 28));   // always past +20 dB, as on the radio
+  const top = $("#sTop"), mid = $("#sMid");
+  if (top) top.textContent = (DB_HI > 0 ? "+" : "") + DB_HI;
+  const half = Math.round(DB_LO + (DB_HI - DB_LO)/2);
+  if (mid) mid.textContent = (half > 0 ? "+" : "") + half;
+  const m2 = document.querySelector("#splbl .s2");
+  if (m2) m2.style.top = "50%";
+}
+const SCREEN_W = 800, SCREEN_H = 480;
+
+/* ---------------------------------------------------------------- scaling
+   The stage is the radio's own 800x480 and everything inside it sits at the
+   radio's own coordinates. Only this scales it, so the layout can never
+   drift from the source it was taken from. */
+let rotated = false;
+function fit(){
+  const barH = $("#bar").offsetHeight, stH = $("#st").offsetHeight;
+  const vv = window.visualViewport;
+  const w = Math.round(vv ? vv.width : window.innerWidth);
+  const h = Math.round((vv ? vv.height : window.innerHeight)) - barH - stH;
+  if (w < 40 || h < 40) return;
+  const sFlat = Math.min(w / SCREEN_W, h / SCREEN_H);   // as the screen sits
+  const sTurn = Math.min(h / SCREEN_W, w / SCREEN_H);   // a quarter turn round
+  // Turn it only when upright is genuinely too small to read - roughly
+  // below 0.75, the radio's 10px labels fall under 8px. A tablet held
+  // portrait is already fine, so it stays upright.
+  rotated = sFlat < 0.75 && sTurn > sFlat * 1.15;
+  const s = rotated ? sTurn : sFlat;
+  $("#stage").style.transform = (rotated ? "rotate(90deg) " : "") + "scale(" + s + ")";
+  $("#wrap").style.top = stH + "px";
+  $("#wrap").style.bottom = barH + "px";
+  $("#st").dataset.scale = s.toFixed(3);
+}
+addEventListener("resize", fit);
+addEventListener("orientationchange", () => setTimeout(fit, 150));
+if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
+
+/* ---------------------------------------------------------------- transport
+   A field is set by its UPPERCASE LABEL and a space: cmd_exec() uppercases
+   what it is given and looks it up with get_field_by_label(), so the
+   lowercase command names never match. The server's own endpoints - login,
+   refresh, spectrum, audio - are matched before that and keep the "=" form.
+   The cookie must be at least four characters even before login, which is
+   why the radio's own page starts with "nullsession". */
+let ws = null, cookie = "nullsession", connected = false;
+let keyed = false, lock = false, hsetOn = false, wakeWanted = false, wakeLock = null;
+let page = 1, spanHz = 10000, txNow = false;
+
+const byLabel = {};
+document.querySelectorAll(".fld").forEach(e => { if (e.dataset.label) byLabel[e.dataset.label] = e; });
+
+// web_despatcher() silently drops any websocket message longer than 99
+// bytes, so a long line would vanish with the page still showing it sent.
+const FRAME_MAX = 99;
+function frameRoom(label){
+  return FRAME_MAX - (new Blob([cookie]).size + 1 + label.length + 1);
+}
+// set_field() rejects a FIELD_TEXT longer than the field's own max outright
+// and leaves the box on its old value, so the frame limit is not the only
+// cap that matters: CALL takes 11 characters, SENT, RECV, EXCH and NR take 7.
+const MAXLEN = {"CALL": 11, "SENT": 7, "RECV": 7, "EXCH": 7, "NR": 7, "TEXT": 128};
+function fitValue(label, value){
+  let v = String(value);
+  const cap = MAXLEN[label] || 0;
+  if (cap && v.length > cap) v = v.slice(0, cap);
+  const room = frameRoom(label);
+  while (new Blob([v]).size > room) v = v.slice(0, -1);
+  return v;
+}
+function send(label, value){
+  const v = fitValue(label, value);
+  if (String(value).length !== v.length)
+    note("too long for the radio, sent the first " + v.length + " characters");
+  sendRaw(label + " " + v);
+}
+// Append, never assign: setting textContent would throw away every decode
+// line already in the panel, which is exactly what it did.
+function note(msg){
+  const c = $("#console");
+  if (!c) return;
+  const atEnd = c.scrollTop + c.clientHeight >= c.scrollHeight - 8;
+  const d = document.createElement("div");
+  d.className = "cline note";
+  d.textContent = "[" + msg + "]";
+  c.appendChild(d);
+  while (c.childElementCount > 400) c.removeChild(c.firstChild);
+  if (atEnd) c.scrollTop = c.scrollHeight;
+}
+let lostSends = 0, lostAt = 0;
+function sendRaw(str){
+  if (ws && ws.readyState === 1){ ws.send(cookie + "\n" + str); return true; }
+  // Silently dropping it left the page showing a value the radio never got,
+  // and the operator with no idea the control had not taken.
+  lostSends++;
+  if (Date.now() - lostAt > 2000){
+    lostAt = Date.now();
+    note("not sent - no link to the radio");
+    setState("disconnected","off");
+  }
+  return false;
+}
+function setState(t, c){ $("#state").textContent = t + (radioBuild ? "  \u00b7  radio " + radioBuild : "");
+  $("#dot").className = c || ""; }
+// Which build the radio is actually running. A fresh binary does nothing
+// while the old program is still up, and nothing on screen used to say so.
+function showBuild(){ const s = $("#state"); if (!s) return;
+  const base = s.textContent.split("  \u00b7  ")[0];
+  s.textContent = base + "  \u00b7  radio " + radioBuild; }
+
+function connect(passkey){
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/websocket");
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => { setState("logging in"); sendRaw("login=" + passkey); };
+  ws.onclose = () => { connected = false; setState("disconnected","off");
+                       if (keyed) setPtt(false);
+                       setTimeout(() => { if (cookie !== "nullsession") connect(passkey); }, 1500); };
+  ws.onerror = () => setState("connection error","off");
+  ws.onmessage = ev => {
+    if (typeof ev.data !== "string"){ rxAudio(new Int16Array(ev.data)); return; }
+    const d = ev.data;
+    if (d.startsWith("RX ") || d.startsWith("TX ")){ onSpectrum(d); return; }
+    const sp = d.indexOf(" ");
+    const k = sp < 0 ? d : d.slice(0, sp);
+    const v = sp < 0 ? "" : d.slice(sp + 1);
+    if (k === "login"){
+      if (v === "error" || v.indexOf("error") === 0){
+        // the server answers a bad passkey with the words "login error",
+        // which read as a successful login and hid the gate for good
+        cookie = "nullsession"; connected = false;
+        setState("wrong passkey","off");
+        $("#gate").style.display = "";
+        $("#gatemsg").textContent = "The radio did not accept that passkey.";
+        return;
+      }
+      cookie = v; connected = true; setState("connected","on");
+      $("#gate").style.display = "none"; startAudio(); wakeOn(true);
+      setTimeout(headsetFollow, 1500);
+      sendRaw("refresh=1"); sendRaw("dspstate"); startPolling(); fit(); return;
+    }
+    if (k === "quit"){
+      cookie = "nullsession"; connected = false;      // stop the retry loop
+      setState("rejected","off");
+      $("#gate").style.display = "";
+      $("#gatemsg").textContent = "The radio closed the connection: " + v;
+      return;
+    }
+    if (k === "STATUS"){ $("#clk").textContent = v.slice(-9); return; }
+    if (k === "KBD"){ kbdOn = v.trim().toUpperCase() === "ON"; }
+    if (k === "NRDB"){
+      // dsp_nr_reduction_x10: how much quieter the noise filters actually made
+      // the passband, measured live. The radio shows it only from 0.5 dB up.
+      const x = parseInt(v) || 0;
+      $("#wfR").textContent = x >= 5 ? "NR -" + Math.floor(x / 10) + "." + (x % 10) + " dB" : "";
+      return;
+    }
+    if (k === "NF"){ $("#nfdb").textContent = "NF " + v + " dB"; return; }
+    if (k === "CONSOLE"){ onConsole(v); return; }
+    if (k === "QSO"){ onQso(v); return; }
+    // FREQ is the operating frequency. VFOA is only kept in step with it
+    // while VFO = A; on VFO B it holds the OTHER vfo, and treating them as
+    // one put the inactive VFO in the big readout - and the next tune step
+    // would have moved the radio onto it.
+    if (k === "FREQ"){ if (!echoStale("FREQ", v, x => showFreq(x))) showFreq(v); return; }
+    if (k === "VFOA" || k === "VFOB"){
+      const other = (fstr("VFO") === "B") ? "VFOA" : "VFOB";
+      if (k === other) $("#vfob").textContent = k.slice(-1) + ":" + fmt(v);
+      return;
+    }
+    // The same arithmetic as the radio's own meter drawing (sbitx_gtk.c):
+    //   POWER is forward power in tenths of a watt; the bar is full at 50 W.
+    //   REF is VSWR x 10 (the label is misleading); the bar is EMPTY at 1.0
+    //   and full at 3.0, and below 3 W the radio pins it to 1.0 because SWR
+    //   measured on a near-zero signal is noise - which is what made it swing.
+    if (k === "POWER"){ mPower = parseInt(v) || 0; drawPwrSwr(); return; }
+    if (k === "REF"){   mVswr  = parseInt(v) || 10; drawPwrSwr(); return; }
+    if (k === "ALC"){
+      if (!txNow){ meter("ALC", 0, 1, "-0 %"); return; }
+      // alc_level 100 = no reduction; the radio draws the cut, 1 - level
+      const cut = Math.max(0, 100 - (parseInt(v) || 0));
+      meter("ALC", cut / 100, 1, "-" + cut + " %"); return;
+    }
+    if (k === "DRIVE"){ meter("DRV", parseInt(v)||0, 100, (parseInt(v)||0)+" %"); }
+    if (k === "SPAN"){
+      // "2.5K" must scale, not have its point deleted - stripping it gave
+      // 25000 and put every frequency label and the filter box out by 10x
+      const m2 = v.toUpperCase().match(/([0-9.]+)\s*([KM]?)/);
+      if (m2){
+        let n2 = parseFloat(m2[1]) || 0;
+        if (m2[2] === "K") n2 *= 1000; else if (m2[2] === "M") n2 *= 1000000;
+        spanHz = n2 > 0 ? Math.round(n2) : 10000;
+      }
+    }
+    apply(k, v);
+  };
+}
+
+/* ---------------------------------------------------------------- fields */
+// The radio sends a field only when it CHANGES, not over and over. So a
+// value it reports while we wait for our own echo may be the last word it
+// ever sends - dropping it left the page on 7.073 while the radio sat on
+// 7.076. Whatever it said last is applied once the wait runs out.
+function echoStale(label, val, later){
+  const w = awaitingEcho[label];
+  if (!w) return false;
+  if (String(val).trim() === w.v){ delete awaitingEcho[label]; return false; }  // caught up
+  const age = Date.now() - w.t;
+  if (age < 2000){                                                              // still ours
+    w.last = val; w.later = later;
+    if (!w.timer) w.timer = setTimeout(() => {
+      if (awaitingEcho[label] !== w) return;            // a newer send took over
+      delete awaitingEcho[label];
+      if (w.last !== undefined && w.later) w.later(w.last);
+    }, 2000 - age + 30);
+    return true;
+  }
+  delete awaitingEcho[label];                                                   // give up, trust it
+  return false;
+}
+function apply(label, val){
+  if (label === "USBS" || label === "USBM"){ usbShow(); return; }
+  if (label === "SCRN"){ scrnShow(); return; }
+  if (echoStale(label, val, x => apply(label, x))) return;
+  fieldVal[label] = String(val).trim();
+  if (label === "AUDIO"){ radioVol = audioCurve(val); applyGain(); }
+  if (label === "VOXT") setVoxListen(String(val).trim().toUpperCase() === "ON");
+  // a numeric control keeps its last good reading rather than showing
+  // something that is not a number (parseInt still accepts "100H")
+  {
+    const el = byLabel[label];
+    // a numeric control keeps its last good reading rather than showing
+    // something that is not a number (parseInt still accepts "100H")
+    if (el && el.dataset.kind === "num" && isNaN(parseInt(val))) return;
+    if (el && el.dataset.kind === "band") return;
+    // Most buttons only echo back the "1" we sent to press them, which means
+    // nothing on screen. The macro keys are different: their field value IS
+    // the macro text - "CQ", "Call", "Reply", "RRR", "73" - and do_macro()
+    // draws it under the label. Judging by the look of the value is no good:
+    // "73" is a real macro label, not an echo.
+    if (el && el.dataset.kind === "act" && !/^F\d+$/.test(label)) return;
+  }
+  if (/^E[RT](ON|B[0-5])$/.test(label)){
+    eqState[label] = val.trim();
+    eqMenuShow(label[1]);       // EQRX / EQTX and Flat follow the switch and the bands
+    // keep an open panel in step with the radio, unless a finger is on that bar
+    const c = document.querySelector('#eq [data-label="' + label + '"]');
+    if (c && !c.classList.contains("live")) paintBand(c, parseInt(val) || 0);
+    const m = label.match(/^E([RT])ON$/);
+    if (m){ const u = val.trim().toUpperCase();
+            setEqOn(m[1], u !== "" && u !== "0" && u !== "OFF"); }
+  }
+  const e = byLabel[label];
+  if (!e) return;
+  const v = val.trim();
+  e.querySelector(".vl").textContent = dispVal(label, v);
+  e.dataset.val = v;
+  const on = v === "ON" || (e.dataset.kind === "tog" && v !== "OFF" && v !== "0" && v !== "");
+  e.classList.toggle("on", !!on);
+  if (DSP[label]) showDsp(e, label);
+  if (label === "MODE") modeChanged(v);
+  if (label === "LOW" || label === "HIGH") retuneMic();
+}
+// The radio wraps each decode in its decoder's tags and writes the line
+// break as the XML entity, so a run of decodes arrives as one long string:
+//   <WSJTX-RX>001845  31 -11 1894 ~  XE1GLL 9K2WA -02&#xA;</WSJTX-RX>
+// Unwrap it, turn the entities back into characters, and keep one decode to
+// a line. The CONSOLE field's own value is the placeholder "console box",
+// re-sent ten times a second, and is not console text at all.
+// The radio's own LOG button opens a window on the radio's screen, which a
+// browser never sees. The web server does answer "logbook", returning the
+// last fifty contacts one to a line as "QSO ...", so the page asks for
+// those and shows them itself.
+let logRows = [];
+function openLog(){
+  logRows = [];
+  $("#logrows").innerHTML = "";
+  $("#logcount").textContent = "asking the radio...";
+  $("#logbk").classList.add("show");
+  sendRaw("logbook=0");
+  setTimeout(() => {
+    if (!logRows.length) $("#logcount").textContent = "no contacts logged yet";
+  }, 1500);
+}
+function onQso(row){
+  const line = String(row).replace(/\s+$/, "");
+  if (!line) return;
+  logRows.push(line);
+  const d = document.createElement("div");
+  d.textContent = line;
+  $("#logrows").appendChild(d);
+  $("#logcount").textContent = logRows.length + (logRows.length === 1 ? " contact" : " contacts");
+}
+function closeLog(){ $("#logbk").classList.remove("show"); }
+$("#logClose").onclick = closeLog;
+// a panel that covers the screen needs more than one way out
+$("#logbk").addEventListener("pointerdown", e => { if (e.target === $("#logbk")) closeLog(); });
+
+// In FT8 the radio starts a contact from a decode: do_console() copies the
+// whole line and hands it to ft8_process(.., FT8_START_QSO). cmd_exec takes
+// the same thing as "FT8 <line>", so tapping a decode here does what tapping
+// it on the radio's own screen does.
+function consoleTap(el){
+  const mode = byLabel["MODE"] ? fieldText(byLabel["MODE"]).toUpperCase() : "";
+  if (mode !== "FT8") return;
+  const line = el.textContent.replace(/\s+$/, "");
+  if (!line) return;
+  const c = $("#console");
+  c.querySelectorAll(".cline.pick").forEach(e => e.classList.remove("pick"));
+  el.classList.add("pick");
+  send("FT8", line);
+  // the message part starts after the "~" column: "CQ HZ24SAT LL93" or
+  // "UN7IV A41ZZ -09", where the station to work is the sender - the second
+  // call - and on a CQ it is the one after CQ
+  const body = (line.split("~")[1] || line).trim().split(/\s+/).filter(Boolean);
+  const who = /^CQ$/i.test(body[0] || "") ? (body[1] || "") : (body[1] || body[0] || "");
+  note(who ? "calling " + who : "calling");
+}
+
+function onConsole(raw){
+  let s = String(raw);
+  if (!s.trim() || s.trim() === "console box") return;
+
+  // the radio wraps its console output in tags - <WSJTX-RX>, <LOG>, <CW-RX>,
+  // <WSJTX-Q> - and they are markup, not text anyone wants to read
+  s = s.replace(/<\/?[A-Za-z][A-Za-z0-9_-]*>/g, "");
+  s = s.replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  s = s.replace(/&#(\d+);/g, (m, d) => String.fromCharCode(+d));
+  s = s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  s = s.replace(/\r/g, "");
+  // The console stream never carries a real newline - the radio writes it
+  // as an entity - so splitting on "\n" before decoding matched the whole
+  // batch and discarded every decode that arrived alongside a state reply.
+  if (s.indexOf("DSPSTATE") >= 0){
+    s = s.replace(/DSPSTATE[^\n]*/g, m => { onDspState(m); return ""; });
+    if (!s.trim()) return;
+  }
+  const c = $("#console");
+  if (!c) return;
+  // was the reader at the bottom before this arrived?
+  const atEnd = c.scrollTop + c.clientHeight >= c.scrollHeight - 8;
+  for (const line of s.split("\n")){
+    const txt = line.replace(/\s+$/, "");
+    if (!txt.trim()) continue;
+    if (txt === consoleLast) continue;                     // the radio repeats
+    consoleLast = txt;
+    const d = document.createElement("div");
+    d.className = "cline";
+    d.textContent = txt;
+    d.addEventListener("click", () => consoleTap(d));
+    c.appendChild(d);
+  }
+  while (c.childElementCount > 400) c.removeChild(c.firstChild);
+  if (atEnd) c.scrollTop = c.scrollHeight;                 // follow unless scrolled back
+}
+let consoleLast = "";
+
+function fmt(hz){
+  const n = parseInt(hz)||0, s = String(n).padStart(9,"0");
+  return s.slice(0,-6).replace(/^0+(?=\d)/,"") + "." + s.slice(-6,-3) + "." + s.slice(-3);
+}
+function meter(id, val, full, text){
+  const b = document.getElementById("b"+id), t = document.getElementById("v"+id);
+  if (!b) return;
+  const f = Math.max(0, Math.min(1, val/full));
+  b.style.left = (f*100) + "%";
+  if (t) t.textContent = text;
+}
+function showFreq(hz){
+  const n = parseInt(hz) || 0, s = String(n).padStart(9,"0");
+  $("#vfoa").textContent = "A:" + fmt(n);
+  $("#freq").dataset.hz = n;
+}
+function place(el, r){
+  if (!el) return;
+  el.style.left = r[0] + "px"; el.style.top = r[1] + "px";
+  el.style.width = r[2] + "px"; el.style.height = r[3] + "px";
+  fitLabel(el);
+}
+// The radio's own rule, from draw_field():
+//     if (width > f->width && strchr(label, '_'))
+//         label = strchr(label, '_') + 1;
+// so FT8_REPEAT shows as REPEAT and CW_DELAY as DELAY, while CW_INPUT and
+// TX_PITCH keep their prefixes because their boxes are wide enough.
+function fitLabel(el){
+  const lb = el && el.querySelector && el.querySelector(".lb");
+  if (!lb) return;
+  const full = el.dataset.label || lb.textContent;
+  if (!full) return;
+  lb.style.fontSize = ""; lb.style.letterSpacing = "";
+  lb.textContent = full;
+  const room = el.clientWidth - 2;
+  if (lb.scrollWidth > room && full.indexOf("_") >= 0)
+    lb.textContent = full.slice(full.indexOf("_") + 1);
+  // if it still will not fit, ease the size down rather than clip it
+  let px = 10;
+  while (lb.scrollWidth > room && px > 6){ px -= 0.5; lb.style.fontSize = px + "px"; }
+}
+
+let wfRect = null;
+function applyMode(m){
+  // 2TONE is for tuning the antenna: it needs TX and RX, not the F-keys, so
+  // it gets the voice layout (MIC, LOW, HIGH, TX, RX)
+  const L = MODES[m] || (m === "2TONE" ? MODES["USB"] : null) || MODES["default"];
+  // every mode-specific box off first, then the ones this mode uses back on
+  document.querySelectorAll(".mfld").forEach(e => e.classList.add("hide"));
+  L.fields.forEach(f => {
+    const [lab, x, y, w, h] = f;
+    if (lab === "CONSOLE"){ place($("#console"), [x,y,w,h]); return; }
+    if (lab === "SPECTRUM"){
+      place($("#spectrum"), [x,y,w,h]); place($("#splbl"), [x,y,w,h]);
+      $("#spectrum").width = w; $("#spectrum").height = h;
+      place($("#fqlbl"), [x, y + h - 11, w, 11]);
+      return;
+    }
+    if (lab === "WATERFALL"){
+      // the radio draws the meters in this field's lower strip, so the
+      // waterfall image itself stops short of it
+      const mh = 48, wh = Math.max(20, h - mh - 2);
+      wfRect = [x, y, w, wh];
+      place($("#waterfall"), [x, y, w, wh]);
+      $("#waterfall").width = w; $("#waterfall").height = wh;
+      place($("#meters"), [x, y + wh + 2, w - 52, mh]);
+      $("#wfL").style.left = (x + 3) + "px"; $("#wfL").style.top = (y + 2) + "px";
+      $("#wfR").style.right = (SCREEN_W - x - w + 3) + "px";
+      $("#wfR").style.top = (y + 2) + "px";
+      $("#wfB").style.right = (SCREEN_W - x - w + 3) + "px";
+      $("#wfB").style.top = (y + wh - 28) + "px";
+      wfRow = null;
+      return;
+    }
+    const e = byLabel[lab];
+    if (e){ e.classList.remove("hide"); place(e, [x,y,w,h]); }
+  });
+  dropLostSelection();
+  $("#mrow").style.display = L.menu ? "" : "none";
+  fit();
+  $("#menubtn").style.display = L.menu ? "flex" : "none";
+  lamps(txNow);
+}
+let radioMode = "";
+function modeChanged(m){
+  const up = (m || "").trim().toUpperCase();
+  radioMode = up;
+  applyMode(up);
+  const c = $("#console");
+  if (c) c.classList.toggle("ft8", up === "FT8");
+}
+
+/* ---------------------------------------------------------------- the knob */
+const EQ_BANDS = ["300","600","1k","1.5k","2k","2.8k"];   // eq_band_names
+const eqState = {};          // last value the radio reported for each EQ field
+// Every field value the radio has reported. The menu boxes are rebuilt page
+// by page and leave byLabel when their page is not on screen, so anything
+// that needs a value - the notch and contour markers, the passband - has to
+// read it from here, not from whatever happens to be drawn.
+const fieldVal = {};
+
+// The DSP filters are not plain fields. Each has an enable that the radio
+// only ever flipped from its own touchscreen, through sdr_request(), and a
+// level set the same way - which is why setting a level from here changed
+// nothing while the filter stayed off. The installer adds two commands,
+// "dsp" and "dspstate", giving this page the same reach, and these are the
+// names sdr_request() answers to.
+//                 enable command      level command        state key
+const DSP = {
+  NOTC: ["notch",               null,              "notch"],
+  NWTH: [null,                  "notch_width",     null   ],
+  NFRQ: [null,                  "notch_freq",      null   ],
+  CONT: ["contour",             null,              "contour"],
+  CONW: [null,                  "contour_width",   null   ],
+  CFRQ: [null,                  "contour_freq",    null   ],
+  NBVL: ["nb",                  "nb_threshold",    "nb"   ],
+  NRVL: ["nr",                  "nr_threshold",    "nr"   ],
+  FMNT: ["formant",             "valley",          "formant"],
+  FVLY: ["formant_valley_on",   "formant_valley",  "valley"],
+  MCMP: ["mic_comp_on",         "mic_comp",        "miccomp"],
+  ABST: ["audio_boost_on",      "audio_boost",     "boost"],
+  AINR: [null,                  "ai_nr",           "ainr" ],
+  // CHAN's value is applied by its FIELD_EDIT branch, which sends
+  // rec_channel=N. set_field alone stores the number and sends nothing.
+  CHAN: [null,                  "rec_channel",     null   ]
+};
+const dspOn = {};            // which filters the radio says are running
+let dspKnown = false;
+function dspSend(cmd, value){
+  // web_despatcher() splits the field at the FIRST "=", so "dsp nr=ON"
+  // arrived as field "dsp nr" / value "ON" and was rebuilt as "dsp nr ON".
+  // sdr_request() needs an "=" and returns immediately without one, so
+  // every one of these was doing nothing at all. "dsp=nr=ON" splits as
+  // field "dsp" / value "nr=ON" and reaches sdr_request("nr=ON").
+  sendRaw("dsp=" + cmd + "=" + value);
+  clearTimeout(dspAsk);
+  dspAsk = setTimeout(() => sendRaw("dspstate"), 250);
+}
+let dspAsk = null;
+// the radio answers "dspstate" with one line to the console
+let radioBuild = "";
+// The installer writes the build into this line. A browser can keep showing
+// an old copy of the page after the radio has been updated - which is how a
+// whole build looked as if nothing had changed. If the radio reports a build
+// different from this page's, fetch the page fresh once and reload.
+const PAGE_BUILD = "dev";
+function checkPageBuild(){
+  if (PAGE_BUILD === "dev" || !radioBuild || radioBuild === PAGE_BUILD) return;
+  if (!/^[0-9]{6}[a-z]$/.test(radioBuild)) return;          // only real build tags
+  let tried = ""; try{ tried = sessionStorage.getItem("reloadedFor") || ""; }catch(e){}
+  if (tried === radioBuild){
+    note("this page is build " + PAGE_BUILD + " but the radio is " + radioBuild
+         + " - press Ctrl+F5 to load the new page");
+    return;
+  }
+  try{ sessionStorage.setItem("reloadedFor", radioBuild); }catch(e){}
+  note("the radio has a newer page (" + radioBuild + ") - loading it");
+  fetch(location.pathname, {cache: "reload"}).catch(() => {}).finally(() => location.reload());
+}
+function onDspState(line){
+  dspKnown = true;
+  const b = line.match(/build=([A-Za-z0-9._-]+)/);
+  if (b && b[1] !== radioBuild){ radioBuild = b[1]; showBuild(); checkPageBuild(); }
+  line.replace(/([a-z]+)=(-?\d+)/g, (m, k, v) => { dspOn[k] = +v !== 0; return m; });
+  for (const lab in DSP){
+    const e = byLabel[lab];
+    if (e) showDsp(e, lab);
+  }
+  showNrvl();          // the corner readout follows the same rule
+  // SCRN: the radio forgets it on a restart (screen lit, speaker on). The
+  // operator's choice here stands, so put it back.
+  const sc = line.match(/scrnoff=(\d)/);
+  if (sc && connected && (sc[1] === "1") === scrnOn) sendRaw("screen=" + (scrnOn ? "on" : "off"));
+}
+// do_nr_threshold() draws "OFF" whenever baseline_nr_enabled is 0 and the
+// number only when it is on. The corner readout was showing the stored
+// threshold either way, so it read as active noise reduction with none running.
+function showNrvl(){ return;
+  const el = $("#wfR");
+  if (!el) return;
+  const v = fieldVal.NRVL;
+  if (v === undefined){ el.textContent = ""; return; }
+  if (dspKnown && !dspOn.nr){ el.textContent = "NRVL OFF"; return; }
+  // nrm_process(): gmin = 10^(-(8 + 0.9*level)/20), so the deepest the noise
+  // reduction can pull a bin down is 8 + 0.9 x NRVL dB
+  const lvl = parseInt(v);
+  el.textContent = isNaN(lvl) ? "NRVL " + v
+                 : "NRVL " + lvl + "  -" + Math.round(8 + 0.9 * lvl) + " dB";
+}
+function showDsp(e, label){
+  const d = DSP[label];
+  if (!d || !d[2] || !dspKnown) return;
+  const el = e.querySelector(".vl");
+  if (!el) return;
+  // FMNT at 0 attenuates the valleys by 0 dB - switched on, it does nothing -
+  // so it reads OFF like the others
+  const zeroOff = label === "FMNT" && String(fieldVal[label]).trim() === "0";
+  if (!dspOn[d[2]] || zeroOff) el.textContent = "OFF";
+  else if (fieldVal[label] !== undefined) el.textContent = fieldVal[label];
+}
+let eqSide = "R";                                          // R = rx, T = tx
+function openEq(focus){
+  eqSide = focus || "R";
+  $("#eqTitle").textContent = "Equalizer (dB)";
+  $("#eqsideR").classList.toggle("focus", eqSide === "R");
+  $("#eqsideT").classList.toggle("focus", eqSide === "T");
+  buildEq("R"); buildEq("T");
+  $("#eq").classList.add("show");
+  selectBand(document.querySelector("#eqBands" + eqSide + " .eqc"));
+}
+function buildEq(side){
+  const host = $("#eqBands" + side); host.innerHTML = "";
+  EQ_BANDS.forEach((name, i) => {
+    const label = "E" + side + "B" + i;            // ERB0..ERB5 / ETB0..ETB5
+    const c = document.createElement("div"); c.className = "eqc";
+    c.dataset.label = label;
+    c.tabIndex = 0;
+    const v = document.createElement("div"); v.className = "eqv";
+    const track = document.createElement("div"); track.className = "eqtrack";
+    // the zBitx panel marks every 5 dB and numbers every 10
+    for (let mk = -EQ_RANGE; mk <= EQ_RANGE; mk += 5){
+      if (mk === 0) continue;
+      const ln = document.createElement("div");
+      ln.className = (mk % 10 === 0) ? "grid major" : "grid";
+      ln.style.top = (50 - (mk / EQ_RANGE) * 50) + "%";
+      track.appendChild(ln);
+    }
+    const zero = document.createElement("div"); zero.className = "zero";
+    track.appendChild(zero);
+    const fill = document.createElement("div"); fill.className = "eqfill";
+    track.appendChild(fill);
+
+    const l = document.createElement("div"); l.className = "eql"; l.textContent = name;
+    c.appendChild(v); c.appendChild(track); c.appendChild(l); host.appendChild(c);
+    c._fill = fill; c._val = v;
+    const cur = parseInt(eqState[label]);
+    paintBand(c, isNaN(cur) ? 0 : cur);
+    attachDrag(c, label);
+  });
+  const onLbl = "E" + side + "ON";
+  const v = (eqState[onLbl] || "").toUpperCase();
+  setEqOn(side, v !== "" && v !== "0" && v !== "OFF");
+}
+
+// The bar is the control. Drag it and it follows the finger continuously -
+// no stepping, no repeat buttons. The bar redraws on every move so it never
+// lags the finger, while the radio is told at most 20 times a second, and
+// once more on release so the final value always lands.
+const EQ_RANGE = 20;
+function paintBand(c, val){
+  const v = Math.max(-EQ_RANGE, Math.min(EQ_RANGE, Math.round(val)));
+  c.dataset.val = v;
+  const sd = /^E([RT])B/.exec(c.dataset.label || "");
+  if (sd) setTimeout(() => eqMenuShow(sd[1]), 0);
+  c._val.textContent = v === 0 ? "0" : (v > 0 ? "+" : "") + v;   // on_eq_format_value
+  const frac = Math.abs(v) / EQ_RANGE / 2;         // half the track is 20 dB
+  const pct = (frac * 100).toFixed(2) + "%";
+  if (v >= 0){ c._fill.style.top = (50 - frac*100).toFixed(2) + "%";
+               c._fill.style.height = pct; c._fill.classList.remove("cut"); }
+  else       { c._fill.style.top = "50%";
+               c._fill.style.height = pct; c._fill.classList.add("cut"); }
+  c._fill.style.opacity = v === 0 ? "0" : "1";
+  return v;
+}
+// On a laptop the bars take the arrow keys: up and down move the selected
+// band by 1 dB, Page Up and Page Down by 5, left and right step between
+// bands. The number pad sends the same keys with NumLock off, and reports
+// itself as Numpad8 / Numpad2, so both spellings are accepted.
+let eqSelected = null;
+function selectBand(c){
+  if (eqSelected) eqSelected.classList.remove("sel");
+  eqSelected = c;
+  if (c){ c.classList.add("sel"); try{ c.focus({preventScroll:true}); }catch(e){} }
+}
+// Everything on screen redraws at once; the radio hears at most twenty
+// times a second, and always once more when the movement stops, so the
+// value that lands is the one left on screen. Shared by every control.
+const sendPend = {}; let sendTimer = null;
+function flushSends(){
+  for (const k in sendPend){
+    send(k, sendPend[k]);
+    if (/^E[RT](ON|B[0-5])$/.test(k)) eqState[k] = String(sendPend[k]);
+    delete sendPend[k];
+  }
+}
+// What we have told the radio and not yet seen come back. The radio
+// re-sends every field ten times a second, so without this the echo of the
+// value from BEFORE our change lands a moment after it and undoes it on
+// screen - every adjustment would visibly bounce.
+const awaitingEcho = {};
+// Choosing FT8 from this page moves to the FT8 calling frequency of the
+// band the radio is on, the same as pressing a band button in FT8.
+const BAND_EDGES = {"80M":[3500000,4000000], "40M":[7000000,7300000], "30M":[10100000,10150000],
+  "20M":[14000000,14350000], "17M":[18068000,18168000], "15M":[21000000,21450000],
+  "12M":[24890000,24990000], "10M":[28000000,29700000]};
+function ft8JumpForBand(){
+  const hz = parseInt($("#freq").dataset.hz || 0);
+  for (const b in BAND_EDGES){
+    const [lo, hi] = BAND_EDGES[b];
+    if (hz >= lo && hz <= hi){
+      if (hz !== FT8_HZ[b]){ queueSend("FREQ", FT8_HZ[b]); settleSends(); note("FT8 on " + b + ": " + (FT8_HZ[b]/1000) + " kHz"); }
+      return;
+    }
+  }
+}
+function queueSend(label, v){
+  if (label === "MODE" && String(v).trim().toUpperCase() === "FT8" && radioMode !== "FT8")
+    setTimeout(ft8JumpForBand, 300);      // after the mode itself has gone
+  awaitingEcho[label] = {v: String(v), t: Date.now()};
+  sendPend[label] = v;
+  if (!sendTimer) sendTimer = setTimeout(() => { sendTimer = null; flushSends(); }, 50);
+}
+function settleSends(){
+  if (sendTimer){ clearTimeout(sendTimer); sendTimer = null; }
+  flushSends();
+}
+const eqSettle = settleSends;
+
+// ---- one way to move any control, shared by wheel, keys and drag ----
+function fieldText(e){ const v = e.querySelector(".vl"); return v ? v.textContent.trim() : ""; }
+// Fields the radio draws by name rather than by number (its FIELD_DRAW
+// handlers): 0 reads OFF, FreeDV and UPTT show their mode names, CHAN its
+// channel, the action buttons their own word. The stored value stays the number.
+const FDV_NAMES = ["OFF", "700D", "700E", "1600", "RADE", "RAD2"];
+// The SWR sweep transmits. So that a stray tap on SWPT does nothing, SWPW
+// reads OFF and SWPT is refused until the sweep power has been set (turned)
+// on purpose; after each sweep it goes back to OFF.
+let swpwArmed = false;
+function swpwShow(){
+  const e = byLabel["SWPW"]; if (!e) return;
+  const v = e.querySelector(".vl"); if (v) v.textContent = dispVal("SWPW", fieldVal["SWPW"] || e.dataset.val || "");
+}
+const UPTT_NAMES = ["OFF", "F9", "F10", "F11", "F12"];
+function dispVal(label, v){
+  const n = parseInt(v), s = String(v).trim();
+  switch (label){
+    case "FDVM": return FDV_NAMES[n] || s;
+    case "FDVS": return (s === "" || n === 0) ? "OFF" : s;
+    case "FDVW": return (s === "" || n === 0 || s === "OFF") ? "OFF" : "ON";
+    case "UPTT": return UPTT_NAMES[n] || s;
+    case "AINR": return (isNaN(n) || n <= 0) ? "OFF" : s;
+    case "CHAN": return isNaN(n) ? s : "CH" + (n + 1);
+    case "RECD": case "PLAY": return (s === "" || n === 0) ? "OFF" : s;
+    case "ERAS": return "ERAS";
+    case "EXPT": return "EXPT";
+    case "SWPT": return "GO";
+    // as the radio's eq_menu_button() draws them: the state of that equaliser
+    // and, like FMNT at 0, an equaliser left flat does nothing, so it reads OFF too
+    case "EQRX": case "EQTX": return eqActive(label === "EQRX" ? "R" : "T") ? "ON" : "OFF";
+    // SWPW reads OFF until the sweep power is set on purpose (see swpwArmed)
+    case "SWPW": return (swpwArmed && s !== "" && n !== 0) ? s : "OFF";
+    // 0 here means nothing: no playback volume, no threshold, no hang
+    case "VOLM": case "VXTH": case "VXHT":
+      return (s === "" || n === 0) ? "OFF" : s;
+  }
+  return s;
+}
+function setFieldLocal(e, v){
+  const el = e.querySelector(".vl");
+  if (el) el.textContent = dispVal(e.dataset.label, v);
+  e.dataset.val = v;
+  if (e.dataset.label) fieldVal[e.dataset.label] = String(v);
+  if (e.dataset.label === "AUDIO"){ radioVol = audioCurve(v); applyGain(); }
+}
+function fieldOpts(e){ return (e.dataset.opts || "").split("/").filter(Boolean); }
+function adjustField(e, delta){
+  if (!e || !delta) return false;
+  const kind = e.dataset.kind, label = e.dataset.label;
+  if (label === "SWPW" && !swpwArmed){
+    // the first turn only arms the sweep and shows the power it will use
+    swpwArmed = true; swpwShow();
+    note("SWPW armed at " + (e.dataset.val || fieldVal["SWPW"]) + " - SWPT now runs the sweep");
+    return true;
+  }
+  if (kind === "num"){
+    const lo = parseInt(e.dataset.min), hi = parseInt(e.dataset.max);
+    const step = parseInt(e.dataset.step) || 1;
+    let v = parseInt(e.dataset.val);
+    if (isNaN(v)) v = parseInt(fieldText(e));
+    if (isNaN(v)) v = lo;
+    v = Math.max(lo, Math.min(hi, v + delta * step));
+    setFieldLocal(e, v);
+    const d = DSP[label];
+    if (d && d[1]){
+      // a DSP level: switch the filter on if it is not, then set the level
+      if (d[0] && dspKnown && !dspOn[d[2]]) dspSend(d[0], "ON");
+      dspSend(d[1], v);
+      queueSend(label, v);          // keep the radio's own field in step
+    } else queueSend(label, v);
+    return true;
+  }
+  if (kind === "sel"){
+    const opts = fieldOpts(e);
+    if (!opts.length) return false;
+    let i = opts.indexOf(fieldText(e));
+    if (i < 0) i = 0;
+    i = Math.max(0, Math.min(opts.length - 1, i + delta));
+    setFieldLocal(e, opts[i]);
+    const ds = DSP[label];
+    if (ds && ds[1]) dspSend(ds[1], opts[i]);
+    queueSend(label, opts[i]);
+    return true;
+  }
+  if (kind === "tog"){
+    const on = delta > 0;
+    setFieldLocal(e, on ? "ON" : "OFF");
+    e.classList.toggle("on", on);
+    const dt = DSP[label];
+    // both: the dsp command engages the filter, the field keeps the radio's
+    // own box in step and arms the stale-echo guard. Sending only the first
+    // left the radio's screen showing the old state.
+    if (dt && dt[0]) dspSend(dt[0], on ? "ON" : "OFF");
+    queueSend(label, on ? "ON" : "OFF");
+    return true;
+  }
+  return false;                                            // buttons do not step
+}
+function adjustable(e){ return e && ["num","sel","tog"].includes(e.dataset.kind); }
+
+// which control the arrow keys are aimed at
+let selField = null;
+function selectField(e){
+  if (selField) selField.classList.remove("selfld");
+  selField = adjustable(e) ? e : null;
+  if (selField) selField.classList.add("selfld");
+}
+// Changing menu page or mode throws its boxes away. Whatever the keys were
+// aimed at may have gone with them, and a detached box would still take
+// them - quietly moving a control that is no longer on screen.
+function dropLostSelection(){
+  if (!selField) return;
+  // gone from the document (a menu page was rebuilt) or merely hidden
+  // (a mode change hides what that mode does not use) - either way the
+  // keys must not keep driving it
+  const hidden = selField.offsetParent === null || selField.classList.contains("hide");
+  if (!document.body.contains(selField) || hidden){
+    selField.classList.remove("selfld");
+    selField = null;
+  }
+}
+
+// the frequency box tunes by whatever STEP is showing
+function stepHz(){
+  const s = (byLabel["STEP"] ? fieldText(byLabel["STEP"]) : "").toUpperCase();
+  const n = parseInt(s) || 0;
+  if (!n) return 100;
+  if (s.indexOf("M") >= 0) return n * 1000000;
+  if (s.indexOf("K") >= 0) return n * 1000;
+  return n;                                                // 100H -> 100
+}
+function tuneBy(steps){
+  const hz = parseInt($("#freq").dataset.hz) || 0;
+  if (!hz) return;
+  const f = Math.max(0, hz + steps * stepHz());
+  showFreq(f); queueSend("FREQ", f);
+}
+
+// wheel, trackpad and vertical drag, wired onto any control that can step
+const WHEEL_NOTCH = 50, TRACK_PER_STEP = 30, DRAG_PER_STEP = 10, DRAG_SLOP = 6;
+// Held upright, a phone turns the whole screen a quarter turn clockwise, so
+// a control's own "up" points to the RIGHT of the person holding it. A drag
+// has to follow the control, not the screen, or it answers the wrong way.
+function axisPos(ev){ return rotated ? ev.clientX : -ev.clientY; }
+function wireControl(e, onStep){
+  let acc = 0, stop = null;
+  e.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    if (e.classList) selectField(e);
+    let d = ev.deltaY;
+    if (ev.deltaMode === 1) d *= 16; else if (ev.deltaMode === 2) d *= 100;
+    if (Math.abs(d) >= WHEEL_NOTCH){ acc = 0; onStep(d < 0 ? 1 : -1); }
+    else {
+      acc += -d;
+      const n = Math.trunc(acc / TRACK_PER_STEP);
+      if (n){ acc -= n * TRACK_PER_STEP; onStep(n); }
+    }
+    if (stop) clearTimeout(stop);
+    stop = setTimeout(() => { stop = null; acc = 0; settleSends(); }, 140);
+  }, {passive: false});
+
+  let a0 = null, taken = 0, moved = false, pid = null;
+  e.addEventListener("pointerdown", ev => {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    a0 = axisPos(ev); taken = 0; moved = false; pid = ev.pointerId;
+    // hold the pointer: a 40px box is far smaller than the drag, so without
+    // this the movement is lost the moment the finger leaves the control
+    try{ e.setPointerCapture(ev.pointerId); }catch(err){}
+    if (e.classList) selectField(e);
+  });
+  e.addEventListener("pointermove", ev => {
+    if (a0 === null) return;
+    const d = axisPos(ev) - a0;
+    if (!moved && Math.abs(d) < DRAG_SLOP) return;         // still a tap
+    moved = true; e.dataset.dragging = "1";
+    ev.preventDefault();
+    const want = Math.trunc(d / DRAG_PER_STEP);
+    if (want !== taken){ onStep(want - taken); taken = want; }
+  });
+  const done = () => {
+    if (a0 === null) return;
+    a0 = null;
+    if (pid !== null){ try{ e.releasePointerCapture(pid); }catch(err){} pid = null; }
+    if (moved){ settleSends(); setTimeout(() => { delete e.dataset.dragging; }, 0); }
+  };
+  e.addEventListener("pointerup", done);
+  e.addEventListener("pointercancel", done);
+}
+function nudgeBand(c, delta){
+  if (!c) return;
+  const sd = /^E([RT])B/.exec(c.dataset.label || "");
+  if (sd && eqLocked(sd[1])){ eqLockNote(sd[1]); return; }
+  const v = paintBand(c, (parseInt(c.dataset.val) || 0) + delta);
+  queueSend(c.dataset.label, v);
+}
+function stepBand(dir){
+  if (!eqSelected) return;
+  const all = Array.from(document.querySelectorAll("#eq .eqc"));
+  const i = all.indexOf(eqSelected);
+  if (i < 0) return;
+  selectBand(all[Math.max(0, Math.min(all.length - 1, i + dir))]);
+}
+addEventListener("keydown", e => {
+  if (!$("#eq").classList.contains("show") || !eqSelected) return;
+  const k = e.key, code = e.code;
+  let d = 0, step = 0;
+  if (k === "ArrowUp"   || code === "Numpad8") d = 1;
+  else if (k === "ArrowDown" || code === "Numpad2") d = -1;
+  else if (k === "PageUp")   d = 5;
+  else if (k === "PageDown") d = -5;
+  else if (k === "ArrowLeft" || code === "Numpad4") step = -1;
+  else if (k === "ArrowRight"|| code === "Numpad6") step = 1;
+  else if (k === "Home" || k === "0" || code === "Numpad0"){
+    e.preventDefault(); nudgeBand(eqSelected, -(parseInt(eqSelected.dataset.val)||0)); return; }
+  else if (k === "Escape"){ $("#eq").classList.remove("show"); selectBand(null); return; }
+  else return;
+  e.preventDefault();
+  if (step) stepBand(step); else { nudgeBand(eqSelected, d); eqSettle(); }
+});
+
+function attachDrag(c, label){
+  const track = c.querySelector(".eqtrack");
+  let last = 0;
+
+  // A mouse wheel arrives as one big delta per notch, a trackpad as a
+  // stream of small ones, so a notch steps 1 dB and trackpad movement is
+  // accumulated until it is worth a dB. Nothing scrolls the page.
+  let acc = 0, wheelStop = null;
+  const WHEEL_NOTCH = 50, TRACK_PER_DB = 30;
+  track.addEventListener("wheel", e => {
+    e.preventDefault();
+    selectBand(c);
+    let d = e.deltaY;
+    if (e.deltaMode === 1) d *= 16;          // lines
+    else if (e.deltaMode === 2) d *= 100;    // pages
+    if (Math.abs(d) >= WHEEL_NOTCH){         // a wheel notch
+      acc = 0; nudgeBand(c, d < 0 ? 1 : -1);
+    } else {                                 // trackpad
+      acc += -d;
+      const steps = Math.trunc(acc / TRACK_PER_DB);
+      if (steps){ acc -= steps * TRACK_PER_DB; nudgeBand(c, steps); }
+    }
+    if (wheelStop) clearTimeout(wheelStop);
+    wheelStop = setTimeout(() => { wheelStop = null; acc = 0; eqSettle(); }, 140);
+  }, {passive: false});
+
+  const fromPointer = ev => {
+    const r = track.getBoundingClientRect();
+    // turned a quarter clockwise, the bar's top sits at the screen's right
+    const t = rotated ? (r.width  < 2 ? null : (r.right - ev.clientX) / r.width)
+                      : (r.height < 2 ? null : (ev.clientY - r.top)  / r.height);
+    if (t === null) return parseInt(c.dataset.val) || 0;
+    return Math.round((0.5 - t) * 2 * EQ_RANGE);
+  };
+  const move = e => {
+    const v = paintBand(c, fromPointer(e));
+    if (v === last) return;
+    last = v; queueSend(label, v);
+  };
+  track.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    selectBand(c);
+    if (eqLocked(label[1])){ eqLockNote(label[1]); return; }   // Flat: the bars stay put
+    c.classList.add("live");
+    try{ track.setPointerCapture(e.pointerId); }catch(err){}
+    last = NaN; move(e);
+  });
+  track.addEventListener("pointermove", e => {
+    if (!c.classList.contains("live")) return;
+    e.preventDefault(); move(e);
+  });
+  const end = e => {
+    if (!c.classList.contains("live")) return;
+    c.classList.remove("live");
+    try{ track.releasePointerCapture(e.pointerId); }catch(err){}
+    queueSend(label, parseInt(c.dataset.val) || 0);
+    eqSettle();                                    // the final value always lands
+  };
+  track.addEventListener("pointerup", end);
+  track.addEventListener("pointercancel", end);
+}
+
+$("#eqClose").onclick = () => $("#eq").classList.remove("show");
+function eqOnBtn(side){ return document.querySelector('.eqbtn[data-on="' + side + '"]'); }
+// An equaliser that is switched on but has all six bands at 0 changes nothing.
+function eqFlat(side){
+  for (let i = 0; i < 6; i++){
+    const c = document.querySelector('#eqBands' + side + ' [data-label="E' + side + 'B' + i + '"]');
+    const v = c && c.dataset.val !== undefined ? c.dataset.val : eqState["E" + side + "B" + i];
+    if ((parseInt(v) || 0) !== 0) return false;
+  }
+  return true;
+}
+function eqActive(side){
+  const on = String(eqState["E" + side + "ON"] || "").trim().toUpperCase();
+  return (on === "1" || on === "ON") && !eqFlat(side);
+}
+// the menu button (EQRX / EQTX) and the panel's Flat button follow the bands
+function eqMenuShow(side){
+  const m = byLabel[side === "R" ? "EQRX" : "EQTX"];
+  if (m){ const v = m.querySelector(".vl"); if (v) v.textContent = eqActive(side) ? "ON" : "OFF"; }
+}
+// Each side is in one of two states, and the button for the state it is in
+// is lit light blue:
+//   EQ ON - the equaliser works and the bars can be moved
+//   Flat  - the bars go to 0, the equaliser is switched off, and the bars
+//           are locked until EQ ON is pressed again
+function setEqOn(side, on){
+  eqState["E" + side + "ON"] = on ? "1" : "0";
+  const b = eqOnBtn(side), f = document.querySelector('.eqbtn[data-flat="' + side + '"]');
+  if (b){ b.classList.toggle("on", on); b.textContent = "EQ ON"; }
+  if (f) f.classList.toggle("on", !on);
+  const sd = document.getElementById("eqside" + side);
+  if (sd) sd.classList.toggle("locked", !on);
+  eqMenuShow(side);
+}
+function eqLocked(side){ return !eqOnState(side); }
+function eqOnState(side){
+  const v = String(eqState["E" + side + "ON"] || "").trim().toUpperCase();
+  return v === "1" || v === "ON";
+}
+let eqLockNoted = 0;
+function eqLockNote(side){
+  if (Date.now() - eqLockNoted < 3000) return;
+  eqLockNoted = Date.now();
+  note((side === "R" ? "RX" : "TX") + " equaliser is Flat - press EQ ON to move the bars");
+}
+document.querySelectorAll('.eqbtn[data-on]').forEach(b => {
+  b.onclick = () => {
+    const side = b.dataset.on, lbl = "E" + side + "ON";
+    if (eqOnState(side)) return;                       // already the selected state
+    setEqOn(side, true);
+    // ERON/ETON are FIELD_NUMBER 0..1 here, so they take 1 and 0
+    send(lbl, "1");
+  };
+});
+document.querySelectorAll('.eqbtn[data-flat]').forEach(b => {
+  b.onclick = () => {
+    const side = b.dataset.flat;
+    $("#eqBands" + side).querySelectorAll(".eqc").forEach(c => {
+      paintBand(c, 0);
+      send(c.dataset.label, "0"); eqState[c.dataset.label] = "0";
+    });
+    setEqOn(side, false);
+    send("E" + side + "ON", "0");
+  };
+});
+
+// What a tap does. num, sel and tog are moved on the control itself -
+// drag, scroll or the arrow keys - so for those a tap only aims the keys,
+// except a switch, where a tap is the natural way to flip it.
+// Sliding off a button is how a press is called off, on a touch screen and
+// on a mouse alike. Buttons take no drag of their own, so without this they
+// fire anyway - and a finger that lands on F1 while reaching for something
+// else would put a macro on the air.
+function guardTap(e){
+  let p0 = null, pid = null;
+  e.addEventListener("pointerdown", ev => {
+    p0 = [ev.clientX, ev.clientY]; pid = ev.pointerId; delete e.dataset.dragging;
+    // hold the pointer, or the release lands on whatever the finger slid
+    // onto and the flag is never cleared - every later tap would be eaten
+    try{ e.setPointerCapture(ev.pointerId); }catch(err){}
+  });
+  e.addEventListener("pointermove", ev => {
+    if (!p0) return;
+    if (Math.abs(ev.clientX - p0[0]) > DRAG_SLOP || Math.abs(ev.clientY - p0[1]) > DRAG_SLOP)
+      e.dataset.dragging = "1";
+  });
+  const off = () => {
+    if (p0 === null) return;
+    p0 = null;
+    if (pid !== null){ try{ e.releasePointerCapture(pid); }catch(err){} pid = null; }
+    setTimeout(() => { delete e.dataset.dragging; }, 0);
+  };
+  e.addEventListener("pointerup", off);
+  e.addEventListener("pointercancel", off);
+}
+
+function fieldTap(e){
+  const kind = e.dataset.kind, label = e.dataset.label;
+  if (e.dataset.band){
+    // A band button on the radio runs change_band(), which restores that
+    // band's stored frequency AND its stored mode from band_stack, and steps
+    // through the four memories when the same band is pressed again. Sending
+    // a bare frequency skipped all of that, which is why the sideband never
+    // followed the band. "20M 1" reaches do_control_action -> change_band.
+    const mode = fstr("MODE").toUpperCase();
+    const f8 = FT8_HZ[label];
+    if (mode === "FT8" && f8){
+      // In FT8 the band stack is no help: its third slot is the FT8
+      // frequency on most bands but not on 80M, 17M or 12M. Go straight to
+      // the calling frequency so no tuning is needed.
+      queueSend("FREQ", f8); settleSends(); return;
+    }
+    send(label, "1");
+    return;
+  }
+  if (label === "TX" || label === "RX") return;        // those are the PTT
+  if (kind === "eq:rx"){ openEq("R"); return; }
+  if (kind === "eq:tx"){ openEq("T"); return; }
+  if (kind === "freq"){
+    // SWFR only ever displays freq_hdr/1000 - the sweep measures at the
+    // VFO - so the way to change it is to move the VFO.
+    const now = Math.round((parseInt($("#freq").dataset.hz) || 0) / 1000);
+    const s = prompt("Sweep frequency in kHz (this moves the VFO)", now);
+    if (s === null) return;
+    const khz = parseInt(s);
+    if (!isNaN(khz) && khz > 0) queueSend("FREQ", khz * 1000);
+    settleSends();
+    return;
+  }
+  if (label === "LOG"){ openLog(); return; }
+  const dsp = DSP[label];
+  if (dsp && dsp[0] && dsp[2] && kind === "num"){
+    // NBVL, NRVL, FMNT, FVLY, MCMP, ABST: the box is both a switch and a
+    // level, as it is on the radio. A tap works the switch.
+    const on = !dspOn[dsp[2]];
+    dspOn[dsp[2]] = on;
+    dspSend(dsp[0], on ? "ON" : "OFF");
+    if (on && (parseInt(fieldVal[label]) || 0) === 0){
+      const lo = parseInt(e.dataset.min) || 0, st = parseInt(e.dataset.step) || 1;
+      const start = Math.max(lo === 0 ? st : lo, st);
+      setFieldLocal(e, start); dspSend(dsp[1], start); queueSend(label, start);
+    }
+    showDsp(e, label);
+    return;
+  }
+  if (label === "USBS" || label === "USBM"){ usbToggle(label); return; }
+  if (label === "SCRN"){ scrnTap(); return; }
+  if (label === "SWPT" && !swpwArmed){
+    note("SWPT: the sweep transmits - set SWPW first (turn it), then press SWPT");
+    return;
+  }
+  if (label === "SWPT"){ swpwArmed = false; setTimeout(swpwShow, 0); }   // back to OFF after this sweep
+  if (kind === "press"){
+    // RECD, PLAY, ERAS, EXPT, SWPT and FDVW are FIELD_NUMBER with min=max=0:
+    // set_field() clamps anything to 0 and does nothing, so sending a value
+    // was never going to work. The radio patch calls the field's own handler
+    // with GDK_BUTTON_PRESS, which is exactly what a finger on the screen does.
+    sendRaw("press=" + label);
+    note(label + " pressed");
+    return;
+  }
+  if (kind === "ro"){
+    // FDVS only ever draws: it reports FreeDV sync and SNR and has no press
+    // branch at all, so it does nothing on the radio's own screen either.
+    note(label + " is a readout - FreeDV sync and SNR, nothing to set");
+    return;
+  }
+  if (kind === "panel"){
+    // SET opens a modal dialog on the radio's own screen and WEB launches a
+    // browser there (open_url 127.0.0.1:8080). Neither does anything useful
+    // from here, and both would park something over the radio's own UI.
+    note(label + " acts on the radio's own panel, not from here");
+    return;
+  }
+  if (kind === "act"){ send(label, "1"); return; }
+  if (kind === "tog"){ adjustField(e, fieldText(e) === "ON" ? -1 : 1); settleSends(); return; }
+  if (kind === "txt"){
+    // the radio uppercases whatever it is given for these, as it does for
+    // its own keyboard, so what you type here lands the same way
+    const now = fieldText(e);
+    // the frame cap is not the only limit: set_field rejects an over-long
+    // FIELD_TEXT outright, so the box showed the text then silently reverted
+    const maxlen = parseInt(e.dataset.maxlen) || 0;
+    const room = Math.min(frameRoom(label), maxlen || 9999);
+    const s = prompt(label + "  (up to " + room + " characters):", now);
+    // set_field() rejects an over-long FIELD_TEXT outright and the box keeps
+    // its old value, so trim here rather than let the radio refuse it
+
+    if (s === null) return;
+    let v = s.trim();
+    if (new Blob([v]).size > room){
+      v = fitValue(label, v);
+      note(label + " trimmed to " + v.length + " characters");
+    }
+    setFieldLocal(e, v.toUpperCase());
+    queueSend(label, v.length ? v : " ");
+    settleSends();
+    return;
+  }
+}
+
+document.querySelectorAll(".fld").forEach(wireField);
+// TX and RX exist only in the voice-mode layouts, so wiring them once at
+// load left them dead whenever the page opened in FT8, CW or DIGITAL - the
+// boxes appeared on switching to USB with no handler on them at all, and
+// fieldTap deliberately ignores these two. Wire them as the row is built.
+function wirePtt(e){
+  const l = e.dataset.label;
+  if (l === "TX"){
+    // The radio's own TX box is tx_on(): it stays on until RX. It used to be
+    // press-and-hold here, which is the PTT bar's job, not this box's.
+    e.addEventListener("pointerdown", ev => { ev.preventDefault(); latchTx = true; setPtt(true); });
+  } else if (l === "RX"){
+    e.addEventListener("click", () => setPtt(false));
+  }
+}
+function wireField(e){
+  wirePtt(e);
+  e.addEventListener("click", () => {
+    if (e.dataset.dragging) return;          // that was a drag, not a tap
+    selectField(e);                          // a click aims the arrow keys here
+    fieldTap(e);
+  });
+  if (adjustable(e)) wireControl(e, n => adjustField(e, n));
+  // SWFR only mirrors the VFO, so moving it moves the VFO
+  else if (e.dataset.kind === "freq") wireControl(e, n => tuneBy(n));
+  else guardTap(e);
+}
+wireControl($("#freq"), n => tuneBy(n));
+$("#freq").addEventListener("click", () => { if (!$("#freq").dataset.dragging) selectField(null); });
+
+// arrow keys drive whichever control is picked, unless the equalizer has focus
+addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("#logbk").classList.contains("show")){ closeLog(); return; }
+  if ($("#eq").classList.contains("show")) return;         // the equalizer owns the keys
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName||""))) return;
+  let d = 0;
+  if (e.key === "ArrowUp"   || e.code === "Numpad8") d = 1;
+  else if (e.key === "ArrowDown" || e.code === "Numpad2") d = -1;
+  else if (e.key === "PageUp")   d = 5;
+  else if (e.key === "PageDown") d = -5;
+  else return;
+  dropLostSelection();
+  if (selField){ e.preventDefault(); adjustField(selField, d); settleSends(); }
+  else if ($("#freq").dataset.hz){ e.preventDefault(); tuneBy(d); settleSends(); }
+});
+
+/* the MENU button walks the nine pages, as it does on the radio */
+$("#menubtn").onclick = () => { page = page % 9 + 1; showPage(); };
+function showPage(){
+  const defs = PAGES[String(page)] || [];
+  const w = PAGEW[String(page)] || 48;
+  const [mx, my, mh, gap] = MROW;
+  const row = $("#mrow");
+  // drop the old page's boxes from the lookup before rebuilding
+  Object.keys(byLabel).forEach(k => { if (byLabel[k].classList.contains("mbox")) delete byLabel[k]; });
+  row.innerHTML = "";
+  defs.forEach((d, i) => {
+    if (!d || !d[0]) return;
+    const b = document.createElement("div");
+    b.className = "fld mbox";
+    b.id = "f_" + d[0];
+    b.style.cssText = "left:" + (mx + (w + gap) * i) + "px;top:" + my
+                    + "px;width:" + w + "px;height:" + mh + "px";
+    b.dataset.label = d[0]; b.dataset.cmd = d[1] || "";
+    const spec = d[2] || "act";
+    if (spec.startsWith("num:")){
+      const p = spec.slice(4).split(",");
+      b.dataset.kind = "num"; b.dataset.min = p[0]; b.dataset.max = p[1]; b.dataset.step = p[2] || 1;
+    } else if (spec.startsWith("sel:")){
+      b.dataset.kind = "sel"; b.dataset.opts = spec.slice(4);
+    } else b.dataset.kind = spec;
+    b.innerHTML = '<div class="lb"></div><div class="vl"></div>';
+    b.querySelector(".lb").textContent = d[0];
+    fitLabel(b);
+    wireField(b);
+    row.appendChild(b);
+    byLabel[d[0]] = b;
+  });
+  dropLostSelection();
+  $("#menubtn").innerHTML = "MENU<br>" + (page - 1);
+  usbShow();
+  if (connected){ sendRaw("refresh=1"); sendRaw("dspstate"); }
+}
+
+/* ------------------------------------------------- spectrum and waterfall */
+const sc = $("#spectrum"), wf = $("#waterfall");
+const sctx = sc.getContext("2d");
+const wctx = wf.getContext("2d", {willReadFrequently: false});
+let wfRow = null, pbRect = null, rxWhileKeyed = 0;
+// Blue is noise, red is signal above it - the radio's own two-colour
+// waterfall (WF_TWO_COLOUR in draw_waterfall()). Brightness still follows
+// level within each colour, so the texture of the noise and the strength
+// of a signal stay readable; only the hue changes at the noise/signal line.
+const WF_SIGNAL_MARGIN_DB = 7.0;
+function wfColour(bin){
+  const rel = (bin - WF_OFFSET) - floorDb;
+  let t;
+  if (rel < WF_SIGNAL_MARGIN_DB){
+    t = (rel + 8.0) / (WF_SIGNAL_MARGIN_DB + 8.0);
+    if (t < 0) t = 0; if (t > 1) t = 1;
+    return [0, 0, 70 + 185 * t];                 // noise
+  }
+  t = (rel - WF_SIGNAL_MARGIN_DB) / 25.0;
+  if (t > 1) t = 1;
+  return [150 + 105 * t, 0, 0];                  // signal
+}
+function onSpectrum(text){
+  const tx = text.startsWith("TX");
+  if (tx !== txNow){
+    txNow = tx;
+    lamps(tx);
+    if (!tx) onMetersIdle();            // stop showing the last TX reading
+  }
+  // The radio is the authority on whether it is transmitting. Without this
+  // the page could sit with keyed stuck true - after a watchdog unkey, a
+  // front-panel unkey or VOX - and rxAudio() throws away every frame while
+  // keyed, so the operator goes permanently deaf with no clue why.
+  if (!tx && keyed){
+    if (++rxWhileKeyed > 20) setPtt(false);
+  } else rxWhileKeyed = 0;
+  const n = text.length - 3, bins = new Array(n);
+  for (let i = 0; i < n; i++){
+    let v = text.charCodeAt(i + 3) - 32;
+    bins[i] = v > 95 ? 95 : (v < 0 ? 0 : v);
+  }
+  const hz = parseInt($("#freq").dataset.hz || 0);
+  if (hz){ const f = x => (x/1e6).toFixed(3);
+    $("#fqL").textContent = f(hz - spanHz/2);
+    $("#fqM").textContent = f(hz);
+    $("#fqR").textContent = f(hz + spanHz/2); }
+  $("#splbl").style.display = tx ? "none" : "";
+  if (!tx){ updateFloor(bins); }
+  drawSpec(bins, tx);
+  if (!tx) drawWf(bins);
+}
+// -20..+20 dB across the height, the scale asked for
+function dbToY(db, h){
+  let t = (db - DB_LO) / (DB_HI - DB_LO);
+  if (t < 0) t = 0; if (t > 1) t = 1;
+  return h - t * h;
+}
+// The spectrum overlays, exactly as draw_spectrum() lays them out.
+//   total_width_hz = BW in USB/LSB when BW is set, else HIGH - LOW
+//   the shaded box is the WIDENED one: 1.8x that, centred on the tuning
+//   frequency, which is why an offset filter box looked wrong
+//   NFRQ and CFRQ travel that box edge to edge, reversed in LSB and CWR
+function fval(label){
+  const e = byLabel[label];
+  const raw = e ? fieldText(e) : fieldVal[label];
+  const v = parseInt(raw);
+  return isNaN(v) ? null : v;
+}
+function fstr(label){
+  const e = byLabel[label];
+  return String(e ? fieldText(e) : (fieldVal[label] || "")).toUpperCase();
+}
+function trapBox(w){
+  const mode = fstr("MODE");
+  const lo = fval("LOW"), hi = fval("HIGH"), bw = fval("BW");
+  let total = ((mode === "USB" || mode === "LSB") && bw > 0) ? bw
+            : ((lo !== null && hi !== null) ? hi - lo : null);
+  if (total === null || total < 1 || !spanHz) return null;
+  let wide = (w * total * 1.8) / spanHz;
+  let start = w/2 - wide/2;
+  if (start < 0){ wide += start; start = 0; }
+  if (start + wide > w) wide = w - start;
+  return wide > 0 ? {x: start, w: wide, total: total, lo: lo, mode: mode} : null;
+}
+// NARROW / MEDIUM / WIDE -> the width in Hz and how wide to draw the marker
+// The FT8 calling frequency per band. band_stack's third slot matches on
+// 40, 30, 20, 15 and 10, but holds 3574/18110/24950 on 80, 17 and 12, none
+// of which is where FT8 actually runs.
+const FT8_HZ = {
+  "80M":  3573000, "40M":  7074000, "30M": 10136000, "20M": 14074000,
+  "17M": 18100000, "15M": 21074000, "12M": 24915000, "10M": 28074000
+};
+const NOTCH_W = {NARROW:[0.03,4,50], WIDE:[0.08,10,150], MEDIUM:[0.05,7,100]};
+const CONT_W  = {NARROW:[0.05,6,100], WIDE:[0.14,16,300], MEDIUM:[0.09,11,200]};
+function markerX(box, freqHz, halfHz){
+  const reachLow = box.lo + halfHz;
+  const reachHigh = box.lo + box.total - halfHz;
+  const span = reachHigh - reachLow;
+  let frac = span > 0 ? (freqHz - reachLow) / span : 0.5;
+  if (frac < 0) frac = 0;
+  if (frac > 1) frac = 1;
+  return (box.mode === "CWR" || box.mode === "LSB")
+       ? box.x + box.w - frac * box.w
+       : box.x + frac * box.w;
+}
+function drawOverlays(ctx, w, h){
+  const box = trapBox(w);
+  if (!box) return;
+  ctx.fillStyle = "rgba(120,180,240,.10)";
+  ctx.fillRect(box.x, 0, box.w, h);
+  ctx.strokeStyle = "rgba(150,205,255,.30)";
+  ctx.beginPath();
+  ctx.moveTo(box.x+0.5, 0); ctx.lineTo(box.x+0.5, h);
+  ctx.moveTo(box.x+box.w-0.5, 0); ctx.lineTo(box.x+box.w-0.5, h);
+  ctx.stroke();
+
+  // the notch: a V reaching from the top down to the floor of the box
+  if (fstr("NOTC") === "ON"){
+    const p = NOTCH_W[fstr("NWTH")] || NOTCH_W.MEDIUM;
+    const nf = fval("NFRQ");
+    if (nf !== null){
+      const x = markerX(box, nf, p[2]/2);
+      let half = p[0] * box.w / 2;
+      if (half < p[1]) half = p[1];
+      ctx.strokeStyle = "rgb(255,38,38)"; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - half, 0); ctx.lineTo(x, h); ctx.lineTo(x + half, 0);
+      ctx.stroke();
+      ctx.fillStyle = "rgb(255,120,120)"; ctx.font = "9px ui-sans-serif,system-ui";
+      const lbl = p[2] + "Hz";
+      ctx.fillText(lbl, x - ctx.measureText(lbl).width/2, h - 2);
+      ctx.lineWidth = 1;
+    }
+  }
+
+  // the contour: a dome in the upper half, its base on the midline
+  if (fstr("CONT") === "ON"){
+    const p = CONT_W[fstr("CONW")] || CONT_W.MEDIUM;
+    const cf = fval("CFRQ");
+    if (cf !== null){
+      const x = markerX(box, cf, p[2]/2);
+      let half = p[0] * box.w / 2;
+      if (half < p[1]) half = p[1];
+      ctx.strokeStyle = "rgb(120,230,120)"; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - half, h/2);
+      ctx.quadraticCurveTo(x, -h/6, x + half, h/2);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+  }
+}
+
+// draw_spectrum() keeps a strip at the bottom of the box for the frequency
+// readout - grid_height = height - (FONT_SMALL.height * 4 / 3), and
+// FONT_SMALL is Mono 10 - and the plot and grid stop at that line.
+const SPEC_LABEL_H = 13;
+function drawFreqScale(w, gh){
+  const hz = parseInt($("#freq").dataset.hz) || 0;
+  if (!hz) return;
+  const spanKhz = spanHz / 1000;
+  const freqDiv = spanKhz * 100;              // freq_div = span * 100
+  let fStart = hz - 4 * freqDiv;              // four divisions left of centre
+  sctx.fillStyle = "#ffffff";   // white: the grey-blue was hard to read
+  sctx.font = "10px ui-monospace, Menlo, Consolas, monospace";
+  sctx.textAlign = "center";
+  sctx.textBaseline = "top";
+  const step = w / 10;
+  for (let x = step; x < w - 0.5; x += step){
+    let txt;
+    if (spanKhz === 25 || spanKhz === 10) txt = String(Math.round(fStart / 1000));
+    else txt = ((fStart / 1000000) - Math.floor(fStart / 1000000)) * 1000;
+    if (typeof txt === "number") txt = txt.toFixed(1);
+    sctx.fillText(txt, x, gh + 1);
+    fStart += freqDiv;
+  }
+  sctx.textAlign = "start";
+  sctx.textBaseline = "alphabetic";
+}
+// On transmit the radio sends mod_display[] - an amplitude envelope with no
+// frequency information in it at all. What belongs on screen is where the
+// speech actually lands: for USB each audio frequency sits that far ABOVE the
+// carrier, for LSB that far below, and nothing outside the transmit filter.
+function drawTxSpeech(w, gh){
+  if (!micAnal || !actx) return false;
+  const n = micAnal.frequencyBinCount;
+  if (!txBins || txBins.length !== n) txBins = new Uint8Array(n);
+  micAnal.getByteFrequencyData(txBins);
+  const nyq = actx.sampleRate / 2;
+  const [lo, hi] = txBand();
+  const mode = fstr("MODE").toUpperCase();
+  const dir = (mode === "LSB" || mode === "CWR") ? -1 : 1;
+  const perHz = w / (spanHz || 10000);
+  const xAt = f => w/2 + dir * f * perHz;
+
+  // the edges of the transmitted band
+  sctx.save();
+  sctx.fillStyle = "rgba(255,138,106,.08)";
+  const xa = xAt(lo), xb = xAt(hi);
+  sctx.fillRect(Math.min(xa,xb), 0, Math.abs(xb-xa), gh);
+
+  const step = Math.max(1, Math.round((hi - lo) / 240));
+  sctx.beginPath();
+  sctx.moveTo(xAt(lo), gh);
+  for (let f = lo; f <= hi; f += step){
+    const bin = Math.round(f / nyq * n);
+    const v = (bin >= 0 && bin < n) ? txBins[bin] / 255 : 0;
+    sctx.lineTo(xAt(f), gh - v * (gh - 2));
+  }
+  sctx.lineTo(xAt(hi), gh);
+  sctx.closePath();
+  sctx.fillStyle = "rgba(255,138,106,.35)";
+  sctx.fill();
+  sctx.strokeStyle = "#ff8a6a";
+  sctx.lineWidth = 1;
+  sctx.stroke();
+  sctx.restore();
+  return true;
+}
+function drawSpec(b, isTx){
+  const w = sc.width, h = sc.height, n = b.length;
+  // transmit has no frequency scale: the radio only draws it for receive
+  const gh = isTx ? h : Math.max(10, h - SPEC_LABEL_H);
+  sctx.clearRect(0,0,w,h);
+  if (!isTx) drawOverlays(sctx, w, gh);
+  sctx.strokeStyle = "#13263d"; sctx.lineWidth = 1;
+  if (isTx){
+    for (let g = 1; g < 4; g++){ const y = Math.round(h*g/4) + 0.5;
+      sctx.beginPath(); sctx.moveTo(0,y); sctx.lineTo(w,y); sctx.stroke(); }
+  } else {
+    for (let db = DB_LO; db <= DB_HI; db += 10){     // a line every 10 dB
+      const y = Math.round(dbToY(db, gh)) + 0.5;
+      sctx.beginPath(); sctx.moveTo(0,y); sctx.lineTo(w,y); sctx.stroke();
+    }
+    // the vertical grid: ten divisions, exactly as draw_spectrum_grid() does
+    for (let g = 0; g <= 10; g++){
+      const x = Math.round(w * g / 10) + 0.5;
+      sctx.beginPath(); sctx.moveTo(x,0); sctx.lineTo(x,gh); sctx.stroke();
+    }
+  }
+  sctx.strokeStyle = "#2b5278";
+  sctx.beginPath(); sctx.moveTo(w/2+0.5,0); sctx.lineTo(w/2+0.5,gh); sctx.stroke();
+  if (!isTx) drawFreqScale(w, gh);
+  // keyed is the page's own PTT; under VOX the radio keys itself, so the
+  // speech is drawn whenever this page's microphone is the one feeding it
+  if (isTx && (keyed || voxListen) && drawTxSpeech(w, gh)) return;
+  if (!n) return;
+  // the noise floor, drawn where it falls on the same scale
+  if (floorValid && !isTx){
+    const y = Math.round(dbToY(floorDb, gh)) + 0.5;
+    sctx.save(); sctx.setLineDash([4,3]); sctx.strokeStyle = "#5a7fa8";
+    sctx.beginPath(); sctx.moveTo(0,y); sctx.lineTo(w,y); sctx.stroke(); sctx.restore();
+  }
+  sctx.beginPath();
+  for (let i = 0; i < n; i++){
+    // In transmit the radio sends (2*mod_display)+32 - a modulation
+    // envelope, not dB - so the dB scale does not apply to it.
+    // web_get_spectrum() adds 32 twice on transmit: the wire character is
+    // (2*mod)+64, so taking off only the usual 32 left the trace floating a
+    // third of the way up with no modulation at all.
+    const y = isTx ? h - (Math.max(0, b[i] - 32) / 63) * h
+                   : dbToY(b[i] - WF_OFFSET, gh);
+    const x = i*w/(n-1);
+    i ? sctx.lineTo(x,y) : sctx.moveTo(x,y);
+  }
+  if (isTx){ sctx.strokeStyle = "#ff8a6a"; sctx.lineWidth = 1; sctx.stroke(); return; }
+  // Two colours, as draw_spectrum() does on the radio: the whole trace filled
+  // blue (noise), and the part standing 7 dB clear of the noise floor filled
+  // red (signal), by clipping to the area above that line.
+  const line = new Path2D(), area = new Path2D();
+  area.moveTo(0, gh);
+  for (let i = 0; i < n; i++){
+    const x = i*w/(n-1), y = dbToY(b[i] - WF_OFFSET, gh);
+    i ? line.lineTo(x, y) : line.moveTo(x, y);
+    area.lineTo(x, y);
+  }
+  area.lineTo(w, gh); area.closePath();
+  sctx.save();
+  sctx.beginPath(); sctx.rect(0, 0, w, gh); sctx.clip();
+  sctx.fillStyle = "rgba(26,89,255,.55)"; sctx.fill(area);
+  sctx.lineWidth = 1.5; sctx.strokeStyle = "rgb(115,179,255)"; sctx.stroke(line);
+  if (floorValid){
+    const sigY = dbToY(floorDb + WF_SIGNAL_MARGIN_DB, gh);
+    if (sigY > 0){
+      sctx.save();
+      sctx.beginPath(); sctx.rect(0, 0, w, sigY); sctx.clip();
+      sctx.fillStyle = "rgba(255,31,26,.85)"; sctx.fill(area);
+      sctx.strokeStyle = "rgb(255,140,128)"; sctx.stroke(line);
+      sctx.restore();
+    }
+  }
+  sctx.restore();
+  sctx.lineWidth = 1;
+  drawDbAxis(w, gh);
+}
+// The left-hand scale, as draw_spectrum_yaxis() draws it on the radio: signed
+// dB figures, no ticks, each on a dark backing so the trace cannot run through
+// the figures; one left out if it would sit on the noise-floor flag, and the
+// flag itself, "NF -14 dB", on the dashed floor line.
+function drawDbAxis(w, gh){
+  const fh = 9;
+  sctx.save();
+  sctx.font = fh + "px sans-serif";
+  sctx.textBaseline = "middle";
+  const label = (t, y, col) => {
+    const tw = sctx.measureText(t).width;
+    sctx.fillStyle = "#000"; sctx.fillRect(0, y - fh/2 - 1, tw + 4, fh + 2);
+    sctx.fillStyle = col; sctx.fillText(t, 2, y);
+  };
+  let nfY = -1;
+  if (floorValid) nfY = Math.min(gh - 1, Math.max(1, dbToY(floorDb, gh)));
+  // -20, 0, +20 dB (and on up the scale when it reaches further)
+  for (let d = Math.ceil(DB_LO/20)*20; d <= DB_HI; d += 20){
+    const y = dbToY(d, gh);
+    if (y < fh/2 || y > gh - fh/2) continue;
+    label(d === 0 ? "0" : (d > 0 ? "+" : "") + d, y, "rgb(170,190,210)");
+  }
+  // no "NF" flag here: the waterfall already shows "NF -20 dB" in its corner
+  sctx.restore();
+}
+
+// The radio's own estimate, from wf_update_noise_floor(): the 20th
+// percentile of the row plus 1.7 dB, snapped if it jumps more than 8 dB
+// and otherwise tracked at a quarter of the difference each row.
+const FLOOR_PCT = 20, FLOOR_OFFSET = 1.7, FLOOR_TRACK = 0.25, FLOOR_SNAP = 8.0;
+let floorDb = 0, floorValid = false;
+function updateFloor(bins){
+  const n = bins.length;
+  if (n < 4) return;
+  const s = Array.prototype.slice.call(bins).sort((a,b) => a - b);
+  const est = (s[Math.min(n-1, Math.floor(n * FLOOR_PCT / 100))] - WF_OFFSET) + FLOOR_OFFSET;
+  if (!floorValid || Math.abs(est - floorDb) > FLOOR_SNAP){ floorDb = est; floorValid = true; }
+  else floorDb += FLOOR_TRACK * (est - floorDb);
+  // the top follows the strongest bin, rising at once and falling back slowly
+  // so the scale does not jump about between transmissions
+  const hi = s[n-1] - WF_OFFSET;
+  if (peakDb === null || hi > peakDb) peakDb = hi;
+  else peakDb += 0.04 * (hi - peakDb);
+  if (peakDb < floorDb + DB_MIN_SPAN) peakDb = floorDb + DB_MIN_SPAN;
+  $("#wfL").textContent = "NF " + Math.round(floorDb) + " dB";
+  $("#nfdb").textContent = "NF " + Math.round(floorDb) + " dB";
+  setDbWindow();
+}
+function drawWf(b){
+  const w = wf.width, h = wf.height, n = b.length;
+  if (!n) return;
+  // self-blit: getImageData/putImageData moved ~700KB a frame through the
+  // CPU and forced a pipeline flush each time
+  wctx.drawImage(wf, 0, 0, w, h - 1, 0, 1, w, h - 1);
+  if (!wfRow) wfRow = wctx.createImageData(w,1);
+  const d = wfRow.data;
+  for (let x = 0; x < w; x++){
+    const c = wfColour(b[Math.min(n-1, Math.floor(x*n/w))]);
+    d[x*4]=c[0]; d[x*4+1]=c[1]; d[x*4+2]=c[2]; d[x*4+3]=255;
+  }
+  wctx.putImageData(wfRow, 0, 0);
+}
+// PWR, SWR and ALC are only written while transmitting, so after unkeying
+// they would sit at the last transmit reading for the whole receive period.
+let mPower = 0, mVswr = 10;
+function drawPwrSwr(){
+  let power = txNow ? mPower : 0;          // receiving: idle meters, as the radio does
+  let vswr = mVswr;
+  if (power < 30) vswr = 10;
+  meter("PWR", power / 500, 1,
+        power >= 1000 ? Math.floor(power / 10) + " W" : (power / 10).toFixed(1) + " W");
+  meter("SWR", (vswr - 10) / 20, 1, vswr >= 100 ? "9.9+" : (vswr / 10).toFixed(1));
+}
+function onMetersIdle(){
+  drawPwrSwr();
+  meter("ALC", 0, 1, "-0 %");
+}
+function lamps(tx){
+  const t = byLabel["TX"], r = byLabel["RX"];
+  if (t) t.classList.toggle("live", tx);
+  if (r) r.classList.toggle("live", !tx);
+}
+
+/* ---------------------------------------------------------------- audio
+   The radio pushes nothing. One "audio" request returns the spectrum, the
+   field updates and the received audio together, so a single poll keeps
+   the whole screen current. 16000 samples a second, decimated by six from
+   96k by the radio itself. */
+const RATE = 16000, LEAD = 0.12, MAX_LEAD = 0.6;
+let actx = null, gain = null, nextAt = 0, pollTimer = null;
+// The laptop's playback level is the VOL slider times the radio's own AUDIO
+// setting. AUDIO only ever moved the radio's codec mixer, which the web
+// stream never passes through, so turning it did nothing on the laptop.
+// Same curve the radio uses for its USB speaker: 0..100 -> -35..0 dB.
+let localVol = 1, radioVol = 1;
+function audioCurve(a){ a = parseInt(a); if (isNaN(a)) return 1;
+  return a <= 0 ? 0 : Math.pow(10, (a - 100) * 0.35 / 20); }
+// The radio's own speaker has an amplifier behind its codec; the web stream
+// is the raw demodulator output and reaches the laptop well below full scale,
+// so even AUDIO 95 sounded feeble. Make up 12 dB here, and put a limiter after
+// it so loud signals (or the audio boost) cannot clip the laptop's output.
+const LAPTOP_MAKEUP = 4.0;          // +12 dB
+function applyGain(){ if (gain) gain.gain.value = localVol * radioVol * LAPTOP_MAKEUP; }
+function startAudio(){
+  if (actx){ if (actx.state === "suspended") actx.resume(); return; }
+  try{
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.createGain){
+      gain = actx.createGain();
+      localVol = 1;
+      if (actx.createDynamicsCompressor){
+        const lim = actx.createDynamicsCompressor();
+        lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20;
+        lim.attack.value = 0.003; lim.release.value = 0.15;
+        gain.connect(lim); lim.connect(actx.destination);
+      } else gain.connect(actx.destination);
+      applyGain();
+    }
+    usbApply(false);
+  }catch(e){ note("no audio here"); }
+}
+function rxAudio(i16){
+  if (!actx || keyed || (txNow && micStream) || !i16.length) return;
+  const buf = actx.createBuffer(1, i16.length, RATE), ch = buf.getChannelData(0);
+  for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+  const src = actx.createBufferSource(); src.buffer = buf; src.connect(gain || actx.destination);
+  const now = actx.currentTime;
+  // a stall queues several polls, they all arrive at once, and without a
+  // ceiling the playing point stays that far behind the clock for good
+  if (nextAt < now + 0.02 || nextAt > now + MAX_LEAD) nextAt = now + LEAD;
+  src.start(nextAt); nextAt += buf.duration;
+}
+function startPolling(){
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(() => { if (connected) sendRaw("audio=1"); }, 100);
+}
+
+/* ---------------------------------------------------------------- transmit */
+let micStream = null, micNode = null, micSrc = null, resamplePos = 0;
+let micAnal = null, txBins = null;
+let micHP = [], micLP = [], micPrev = 0;
+// The radio's transmit filter is fixed: 300..3000 Hz, or -3000..-300 for
+// LSB/CWR, which is the same passband on the lower sideband. The BW field
+// tunes the RECEIVE filter, not this one. So the page band-limits the
+// voice itself, to whatever LOW..HIGH is showing, clamped inside the
+// radio's own passband. Two things come of that: nothing leaves here
+// outside the selected bandwidth, and the TX equalizer and compressor -
+// which both run before the radio's filter - stop being driven by mic
+// energy that was going to be thrown away anyway.
+const TX_MIN_HZ = 300, TX_MAX_HZ = 3000;
+function txBand(){
+  const lo = parseInt((byLabel["LOW"]  || {dataset:{}}).dataset.val) || TX_MIN_HZ;
+  const hi = parseInt((byLabel["HIGH"] || {dataset:{}}).dataset.val) || TX_MAX_HZ;
+  return [Math.max(TX_MIN_HZ, Math.min(lo, TX_MAX_HZ - 100)),
+          Math.min(TX_MAX_HZ, Math.max(hi, TX_MIN_HZ + 100))];
+}
+// 4th-order Butterworth either way: two biquad sections at Q 0.5412 and
+// 1.3066. One section each gave only -7.8 dB at 4 kHz, which is not
+// band-limiting; this gives -14.3 dB at 4 kHz and -40.8 dB at 8 kHz.
+const BUTTER_Q = [0.54119610, 1.30656296];
+function retuneMic(){
+  const [lo, hi] = txBand();
+  micHP.forEach(f => f.frequency.value = lo);
+  micLP.forEach(f => f.frequency.value = hi);
+}
+// The radio's VOX listens to its microphone input. The laptop's mic only
+// reached that input while the page itself had keyed the radio, so VOX could
+// never hear you. While VOXT is on the mic streams continuously - the radio
+// takes it in place of its own mic and VOX keys from it. The browser shows
+// the microphone in use for as long as VOX is on; that is the price of VOX.
+let voxListen = false;
+async function setVoxListen(on){
+  if (on === voxListen) return;
+  voxListen = on;
+  if (on){
+    if (!actx) startAudio();
+    if (await micOn()){ retuneMic(); resamplePos = 0; note("VOX listening on this computer's microphone"); }
+    else voxListen = false;
+  } else if (!keyed){
+    micOff(); note("VOX off - microphone closed");
+  }
+}
+function micOff(){
+  try{ if (micStream) micStream.getTracks().forEach(tr => tr.stop()); }catch(e){}
+  try{ if (micSrc) micSrc.disconnect(); }catch(e){}
+  try{ if (micNode){ micNode.onaudioprocess = null; micNode.disconnect(); } }catch(e){}
+  try{ micHP.concat(micLP).forEach(f => f.disconnect()); }catch(e){}
+  try{ if (micAnal) micAnal.disconnect(); }catch(e){}
+  micStream = null; micSrc = null; micNode = null; micAnal = null;
+  micHP = []; micLP = [];
+}
+let micOpening = null;
+async function micOn(){
+  if (micNode) return true;
+  // micNode is only set after the await below, so two presses inside the
+  // permission prompt both got past the guard, opened two streams and both
+  // transmitted - at twice the sample rate, with the first stream leaked
+  // and the microphone indicator stuck on.
+  if (micOpening) return micOpening;
+  micOpening = micOpenReally().finally(() => { micOpening = null; });
+  return micOpening;
+}
+async function micOpenReally(){
+  // startAudio() can fail outright - no AudioContext, or the browser refused
+  // one - and every line below assumes actx exists, so this threw out of the
+  // promise instead of returning false and keying anyway.
+  if (!actx) startAudio();
+  if (!actx){ note("no audio here - cannot transmit"); return false; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    // The browser only offers getUserMedia on a page it considers secure.
+    // Without this the page said "needs https" even when it was on https,
+    // which pointed at the wrong thing entirely.
+    note(window.isSecureContext
+      ? "this browser has no microphone support"
+      : "not a secure page (" + location.protocol + "//" + location.host
+        + ") - the browser hides the microphone, so no permission entry appears");
+    return false;
+  }
+  try{
+    const ac = {echoCancellation:false, noiseSuppression:false, autoGainControl:false};
+    if (hsetMicId) ac.deviceId = {exact: hsetMicId};      // HSET on: the headset's own mic
+    else { const m = usbMicChoice(); if (m) ac.deviceId = {exact: m}; }   // HSET off: USBM decides
+    micStream = await navigator.mediaDevices.getUserMedia({audio: ac});
+  }catch(e){
+    // Every cause used to read "refused", which is only one of them.
+    const n = (e && e.name) || "";
+    note(n === "NotAllowedError"  ? "microphone blocked for this site - allow it in the padlock menu, then reload"
+       : n === "NotFoundError"    ? "no microphone found on this computer"
+       : n === "NotReadableError" ? "the microphone is in use by another program"
+       : n === "SecurityError"    ? "the browser refused the microphone on this page"
+       : "microphone failed: " + (n || e));
+    return false;
+  }
+  micSrc = actx.createMediaStreamSource(micStream);
+  micNode = actx.createScriptProcessor(2048,1,1);
+  if (actx.createBiquadFilter){
+    micHP = BUTTER_Q.map(q => { const f = actx.createBiquadFilter();
+      f.type = "highpass"; f.Q.value = q; return f; });
+    micLP = BUTTER_Q.map(q => { const f = actx.createBiquadFilter();
+      f.type = "lowpass";  f.Q.value = q; return f; });
+    retuneMic();
+  }
+  micNode.onaudioprocess = e => {
+    if ((!keyed && !voxListen) || !ws || ws.readyState !== 1) return;
+    const inp = e.inputBuffer.getChannelData(0), ratio = actx.sampleRate / RATE;
+    const out = new Int16Array(Math.ceil(inp.length / ratio) + 2);
+    let n = 0, p = resamplePos;
+    // The carry could come out negative, and inp[-1] is undefined: the
+    // interpolation produced NaN and a zeroed sample roughly every third
+    // block - a steady click in the transmitted audio. Carrying the last
+    // sample of the previous block fixes both that and the wrong-neighbour
+    // interpolation at every boundary.
+    while (p < inp.length){
+      const i0 = Math.floor(p), f = p - i0;
+      const a = (i0 < 0) ? micPrev : inp[i0];
+      const b2 = (i0 + 1 < inp.length) ? inp[i0 + 1] : a;
+      const s = a * (1 - f) + b2 * f;
+      out[n++] = Math.max(-32768, Math.min(32767, s * 32767));
+      p += ratio;
+    }
+    micPrev = inp[inp.length - 1];
+    resamplePos = p - inp.length;
+    if (n) ws.send(out.subarray(0, n).buffer);
+  };
+  const chain = micHP.concat(micLP);
+  let tail = micSrc;
+  if (chain.length){
+    chain.forEach(f => { tail.connect(f); tail = f; });
+    tail.connect(micNode);
+  } else micSrc.connect(micNode);
+  // Tapped after the band-pass, so the transmit trace shows what actually
+  // goes out, already limited to the filter - not the raw microphone.
+  if (actx.createAnalyser){
+    micAnal = actx.createAnalyser();
+    micAnal.fftSize = 2048;
+    micAnal.smoothingTimeConstant = 0.55;
+    micAnal.minDecibels = -85;
+    micAnal.maxDecibels = -15;
+    tail.connect(micAnal);
+  }
+  // the processor needs a sink to run; it writes nothing, so this is silent
+  micNode.connect(actx.destination);
+  return true;
+}
+// Counts releases, so a key request can tell whether the press it belongs
+// to was let go while it was waiting. A plain "is a finger down" flag would
+// also block keying from VOX, a test or any other caller that never presses.
+let pttReleases = 0, latchTx = false;
+async function setPtt(on){
+  if (on){
+    if (!actx) startAudio();
+    const atPress = pttReleases;
+    if (!(await micOn())) return;
+    // Asking for the microphone suspends here, often for as long as it
+    // takes to answer a permission prompt. If the button was let go in that
+    // time, keying now would put the radio on air with nobody holding it
+    // and nothing left to unkey it - the watchdog cannot help, because
+    // audio starts flowing the moment keyed goes true.
+    if (!lock && !latchTx && pttReleases !== atPress) return;
+    retuneMic();
+    keyed = true; resamplePos = 0;
+
+    lamps(true); sendRaw("rptt=on");
+  } else {
+    keyed = false;
+
+    lamps(false); sendRaw("rptt=off"); nextAt = 0;
+    latchTx = false;
+    // Close the microphone between overs. Keeping it open meant the browser's
+    // "microphone in use" mark stayed on all the time and the headset mic was
+    // live like an ordinary call. Permission is remembered, so the next key-up
+    // reopens it without asking.
+    if (!voxListen) micOff();
+  }
+  if ("mediaSession" in navigator) try{
+    navigator.mediaSession.playbackState = on ? "playing" : "paused"; }catch(e){}
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && keyed && !hsetOn) setPtt(false);
+  if (!document.hidden && wakeWanted && !wakeLock) wakeOn(true);
+});
+
+
+/* ------------------------------------------------- headset button and wake */
+let hsetAudio = null;
+// HSET switches the headset on or off as one unit - earpiece, its mic and its
+// button together - instead of picking the mic in the browser's own menu.
+// A headset's output and its microphone share a groupId; that is how it is
+// told apart from the laptop's built-in speaker and mic.
+let hsetMicId = null, hsetOutId = null, lastDeviceList = "";
+async function findHeadset(noPrompt){
+  let devs = await navigator.mediaDevices.enumerateDevices();
+  if (!devs.some(d => d.label)){
+    if (noPrompt) return null;     // never open the mic just to look
+    // names are hidden until the microphone has been allowed once
+    try{ const s = await navigator.mediaDevices.getUserMedia({audio:true});
+         s.getTracks().forEach(tr => tr.stop()); }catch(e){ return null; }
+    devs = await navigator.mediaDevices.enumerateDevices();
+  }
+  const real = d => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications";
+  const groups = {};
+  devs.filter(real).forEach(d => {
+    const g = groups[d.groupId] = groups[d.groupId] || {};
+    if (d.kind === "audioinput")  g.in  = g.in  || d;
+    if (d.kind === "audiooutput") g.out = g.out || d;
+  });
+  const both = Object.values(groups).filter(g => g.in && g.out);
+  // the laptop's own mic and speakers share a group too - never a headset
+  // judge by the device's own name, not "Speakers (...)": Windows calls a USB
+  // sound card's output "Speakers (USB PnP Sound Device)" too
+  const built = /built.?in|internal|realtek|conexant|intel|smart sound|high definition audio|\bhd audio|\bamd\b|microphone array|laptop/i;
+  const head  = /head|ear|bud|usb|pnp|bluetooth|hands.?free|airpods|jabra|wired|sound card|c-media/i;
+  const notBuilt = both.filter(g => !built.test(g.in.label) && !built.test(g.out.label));
+  const pick = notBuilt.find(g => head.test(g.in.label + " " + g.out.label)) || notBuilt[0];
+  if (pick) return pick;
+  // Some drivers give the earpiece and the mic different groups. Pair them
+  // by the device name in brackets: "Headset Microphone (USB-C Earphones)"
+  // with "Headphones (USB-C Earphones)".
+  const stem = l => { const m = /\(([^)]+)\)/.exec(l || ""); return m ? m[1].trim().toLowerCase() : ""; };
+  const ins  = devs.filter(d => real(d) && d.kind === "audioinput"  && !built.test(d.label));
+  const outs = devs.filter(d => real(d) && d.kind === "audiooutput" && !built.test(d.label));
+  for (const i of ins){ const o = outs.find(o => stem(o.label) && stem(o.label) === stem(i.label));
+    if (o) return {in: i, out: o}; }
+  lastDeviceList = "mics: " + (devs.filter(d => d.kind === "audioinput").map(d => d.label || "?").join(" | ") || "none")
+    + "  /  outputs: " + (devs.filter(d => d.kind === "audiooutput").map(d => d.label || "?").join(" | ") || "none");
+  return null;
+}
+async function routeTo(outId){
+  if (!outId) outId = usbOutChoice();           // HSET off: USBS decides, not Windows' default
+  if (actx && actx.setSinkId){ try{ await actx.setSinkId(outId || ""); return true; }catch(e){} }
+  return false;
+}
+async function headset(on){
+  if (on){
+    if (!actx) startAudio();
+    const h = await findHeadset();
+    if (!h){ note("no headset found. This computer reports - " + (lastDeviceList || "no audio devices")); on = false; }
+    else {
+      hsetMicId = h.in.deviceId; hsetOutId = h.out.deviceId;
+      const routed = await routeTo(hsetOutId);
+      if (!keyed) micOff();                         // the next over opens the headset mic
+      if (voxListen && !keyed){ voxListen = false; setVoxListen(true); }   // VOX moves to the headset mic
+      note("headset on: " + (h.in.label || "headset")
+           + (routed ? "" : " - choose it as the speaker in the browser, this one cannot switch output"));
+    }
+  }
+  if (!on && (hsetMicId || hsetOutId)){
+    hsetMicId = null; hsetOutId = null;
+    await routeTo("");
+    if (!keyed) micOff();
+    if (voxListen && !keyed){ voxListen = false; setVoxListen(true); }
+    note("headset off - laptop speaker and mic");
+  }
+  hsetOn = on;
+  $("#hset").innerHTML = "HSET<br><span style='font-size:10px;color:#6f90b0'>" + (on?"on":"off") + "</span>";
+  $("#hset").classList.toggle("sel", on);
+  if (!on){ if (hsetAudio) hsetAudio.pause();
+    if ("mediaSession" in navigator) try{
+      navigator.mediaSession.setActionHandler("play", null);
+      navigator.mediaSession.setActionHandler("pause", null); }catch(e){}
+    return; }
+  if (!("mediaSession" in navigator)){ headset(false); note("no media keys here"); return; }
+  if (!hsetAudio){
+    // The browser only hands out a media session - and therefore the headset
+    // button - for audio it judges AUDIBLE. The previous file was digital
+    // silence at volume 0.0001, so Chrome never started a session and the
+    // button went to whatever else was playing, or nowhere. This is five
+    // seconds of a 40 Hz tone at about -58 dB: below hearing on any normal
+    // setting, but not silence, which is what the check actually looks at.
+    const sr = 8000, n = sr * 5, buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
+    const wr = (o,t) => { for (let i=0;i<t.length;i++) v.setUint8(o+i, t.charCodeAt(i)); };
+    wr(0,"RIFF"); v.setUint32(4,36+n*2,true); wr(8,"WAVEfmt ");
+    v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+    v.setUint32(24,sr,true); v.setUint32(28,sr*2,true);
+    v.setUint16(32,2,true); v.setUint16(34,16,true);
+    wr(36,"data"); v.setUint32(40,n*2,true);
+    for (let i = 0; i < n; i++)
+      v.setInt16(44 + i*2, Math.round(40 * Math.sin(2*Math.PI*40*i/sr)), true);
+    hsetAudio = new Audio(URL.createObjectURL(new Blob([buf],{type:"audio/wav"})));
+    hsetAudio.loop = true;
+    hsetAudio.volume = 0.03;
+  }
+  hsetAudio.play().then(() => { try{
+      navigator.mediaSession.metadata = new MediaMetadata({title:"sBitx PTT"});
+      navigator.mediaSession.setActionHandler("play",  () => { latchTx = true; setPtt(true); });
+      navigator.mediaSession.setActionHandler("pause", () => { pttReleases++; setPtt(false); });
+      // playbackState is what decides which of the two the button sends next
+      navigator.mediaSession.playbackState = keyed ? "playing" : "paused";
+      note("headset button armed - press it to transmit, press again to stop");
+    }catch(e){ headset(false); note("the browser would not give up the media keys"); } })
+    .catch(e => { headset(false);
+      note("could not start the headset button: " + ((e && e.name) || e)); });
+}
+$("#hset").onclick = () => headset(!hsetOn);
+// Plugging the headset in switches to it, unplugging it switches back to the
+// laptop - the way a phone behaves. HSET stays as a manual override.
+let devTimer = null;
+async function headsetFollow(){
+  if (!connected || !navigator.mediaDevices) return;
+  const h = await findHeadset(true);
+  if (h && !hsetOn) await headset(true);
+  else if (!h && hsetOn) await headset(false);
+  else if (h && hsetOn && h.in.deviceId !== hsetMicId){ await headset(false); await headset(true); }
+}
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener)
+  navigator.mediaDevices.addEventListener("devicechange", () => {
+    clearTimeout(devTimer); devTimer = setTimeout(headsetFollow, 800);   // the OS fires several at once
+  });
+document.addEventListener("keydown", ev => {
+  if (!hsetOn) return;
+  if (ev.key === "MediaPlayPause" || ev.code === "MediaPlayPause"
+      || ev.key === "HeadsetHook"){
+    ev.preventDefault();
+    if (keyed){ pttReleases++; setPtt(false); } else { latchTx = true; setPtt(true); }
+  }
+});
+
+/* ------------------------------------------- USBM / USBS: the laptop's USB card
+   The USB sound card is plugged into the laptop, so USBM and USBS on this page
+   switch the laptop's card, each on its own:
+     USBS ON  - radio audio out of the USB card     OFF - out of the laptop speaker
+     USBM ON  - transmit from the USB card's mic    OFF - from the laptop mic
+   HSET, when on, still takes both for the headset. */
+let usbSpk = false, usbMic = false;
+let usbDev = {usbIn: null, usbOut: null, inBuilt: null, outBuilt: null};
+try{ usbSpk = localStorage.getItem("usbs") === "1"; usbMic = localStorage.getItem("usbm") === "1"; }catch(e){}
+const USB_RE   = /usb|pnp|c-media|sound card|\b1b3f:|\b0d8c:/i;
+const BUILT_RE = /built.?in|internal|realtek|conexant|intel|smart sound|high definition audio|\bhd audio|\bamd\b|microphone array|laptop/i;
+async function usbScan(prompt){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return false;
+  let devs = await navigator.mediaDevices.enumerateDevices();
+  if (!devs.some(d => d.label)){
+    if (!prompt) return false;
+    try{ const st = await navigator.mediaDevices.getUserMedia({audio:true});
+         st.getTracks().forEach(t => t.stop()); }catch(e){ return false; }
+    devs = await navigator.mediaDevices.enumerateDevices();
+  }
+  const real = d => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications";
+  const of = k => devs.filter(d => real(d) && d.kind === k);
+  const usb   = k => of(k).find(d => USB_RE.test(d.label) && !BUILT_RE.test(d.label)) || null;
+  const built = k => of(k).find(d => BUILT_RE.test(d.label)) || of(k).find(d => !USB_RE.test(d.label)) || null;
+  const stem  = l => { const m = /\(([^)]+)\)/.exec(l || ""); return m ? m[1].trim().toLowerCase() : ""; };
+  const out = usb("audiooutput");
+  // the card's microphone: same card as the USB speaker first (Windows names
+  // the two sides of one card differently), then any USB microphone, then
+  // anything that is not the laptop's own
+  const usbIn = (out && (of("audioinput").find(d => d.groupId && d.groupId === out.groupId)
+                      || of("audioinput").find(d => stem(d.label) && stem(d.label) === stem(out.label))))
+             || usb("audioinput")
+             || of("audioinput").find(d => !BUILT_RE.test(d.label)) || null;
+  usbDev = {usbIn: usbIn, usbOut: out, inBuilt: built("audioinput"), outBuilt: built("audiooutput"),
+            mics: of("audioinput").map(d => d.label || "?").join(" | ") || "none",
+            spks: of("audiooutput").map(d => d.label || "?").join(" | ") || "none"};
+  return true;
+}
+// USBS / USBM stay as set. If Windows stops offering the USB side (card
+// pulled out, or the device switched off in Windows), the laptop's own speaker
+// or mic stands in until it comes back - then the USB one is used again.
+function usbOutChoice(){
+  const d = (usbSpk && usbDev.usbOut) || usbDev.outBuilt;
+  return d ? d.deviceId : "";
+}
+function usbMicChoice(){
+  const d = (usbMic && usbDev.usbIn) || usbDev.inBuilt;
+  return d ? d.deviceId : "";
+}
+const WIN_SOUND = "Windows Settings > System > Sound > All sound devices, open it and press Allow";
+let usbWarned = "";
+function usbCheckWindows(){
+  if (usbDev.spks === undefined) return;          // names not known yet
+  const w = [];
+  if (usbDev.spks === "none") w.push("Windows has every speaker switched off - no radio audio on this laptop. Fix: " + WIN_SOUND);
+  else if (usbSpk && !usbDev.usbOut) w.push("USBS is ON but Windows offers no USB speaker (unplugged, or switched off in Windows) - laptop speaker for now. If it is plugged in: " + WIN_SOUND);
+  if (usbDev.mics === "none") w.push("Windows has every microphone switched off - no transmit from this laptop. Fix: " + WIN_SOUND);
+  else if (usbMic && !usbDev.usbIn) w.push("USBM is ON but Windows offers no USB microphone (unplugged, or switched off in Windows) - laptop mic for now. If it is plugged in: " + WIN_SOUND);
+  const k = w.join("|");
+  if (k && k !== usbWarned) w.forEach(m => note(m));
+  if (!k && usbWarned) note("Windows sound devices are back - USBS " + (usbSpk ? "ON" : "OFF") + ", USBM " + (usbMic ? "ON" : "OFF"));
+  usbWarned = k;
+}
+// with HSET on the headset has both sides; the switches then show whether
+// that headset is the USB card
+function usbShow(){
+  for (const [lab, on] of [["USBS", usbSpk], ["USBM", usbMic]]){
+    fieldVal[lab] = on ? "ON" : "OFF";
+    document.querySelectorAll('[data-label="' + lab + '"]').forEach(e => {
+      const v = e.querySelector(".vl"); if (v) v.textContent = on ? "ON" : "OFF";
+      e.dataset.val = on ? "ON" : "OFF";
+    });
+  }
+}
+async function usbApply(prompt){
+  usbShow();
+  await usbScan(prompt);
+  usbCheckWindows();
+  if (!hsetOn) await routeTo("");                 // speaker side
+  if (!hsetOn && !keyed) micOff();                // the next over opens the chosen mic
+  if (!hsetOn && voxListen && !keyed){ voxListen = false; setVoxListen(true); }
+}
+async function usbToggle(label){
+  if (!actx) startAudio();
+  await usbScan(true);
+  // a press here is a choice for one side: if HSET has both, take them back
+  // as they are and change only the side that was pressed
+  const want = label === "USBS" ? !usbSpk : !usbMic;
+  const dev  = label === "USBS" ? usbDev.usbOut : usbDev.usbIn;
+  if (want && !dev){
+    note(label + ": no USB " + (label === "USBS" ? "speaker" : "microphone") + " found. This laptop lists "
+         + (label === "USBS" ? "speakers: " + usbDev.spks : "microphones: " + usbDev.mics)
+         + ". If the card is plugged in, Windows has it switched off: " + WIN_SOUND);
+    usbShow(); return;
+  }
+  if (label === "USBS") usbSpk = want; else usbMic = want;
+  if (hsetOn) await headset(false);
+  try{ localStorage.setItem(label === "USBS" ? "usbs" : "usbm", want ? "1" : "0"); }catch(e){}
+  await usbApply(false);
+  const side = label === "USBS"
+    ? (want ? "radio audio: " + usbDev.usbOut.label
+            : "radio audio: " + (usbDev.outBuilt ? usbDev.outBuilt.label : "laptop speaker"))
+    : (want ? "microphone: " + usbDev.usbIn.label
+            : "microphone: " + (usbDev.inBuilt ? usbDev.inBuilt.label : "laptop mic"));
+  note(label + " " + (want ? "ON" : "OFF") + " - " + side
+       + (keyed && label === "USBM" ? " - from the next over" : ""));
+}
+// HSET switching on or off changes what the two switches show
+let usbHsetWas = false;
+if (window.MutationObserver) new MutationObserver(() => {
+  usbShow();
+  if (usbHsetWas && !hsetOn) usbApply(false);     // headset gone: back to what USBS and USBM say
+  usbHsetWas = hsetOn;
+}).observe($("#hset"), {childList: true, subtree: true});
+// a card plugged in or pulled out: look again, and fall back if it went away
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener)
+  navigator.mediaDevices.addEventListener("devicechange", () => setTimeout(async () => {
+    await usbApply(false);
+  }, 900));
+
+/* ------------------------------------------- RADIO SCREEN: the radio's own display
+   Dark or lit, from here. Only the screen: the radio keeps running. The radio
+   answers in the console with what it switched. */
+let scrnOn = true;
+try{ scrnOn = localStorage.getItem("scrn") !== "off"; }catch(e){}
+// SCRN sits below SET, drawn like the radio's own buttons
+function scrnShow(){
+  fieldVal["SCRN"] = scrnOn ? "ON" : "OFF";
+  document.querySelectorAll('[data-label="SCRN"]').forEach(e => {
+    const v = e.querySelector(".vl"); if (v) v.textContent = scrnOn ? "ON" : "OFF";
+    e.dataset.val = fieldVal["SCRN"];
+  });
+}
+function scrnTap(){
+  if (!connected){ note("not connected to the radio"); return; }
+  scrnOn = !scrnOn;
+  try{ localStorage.setItem("scrn", scrnOn ? "on" : "off"); }catch(e){}
+  sendRaw("screen=" + (scrnOn ? "on" : "off"));
+  scrnShow();
+  note("radio screen and speaker " + (scrnOn ? "on" : "off - laptop audio only"));
+}
+scrnShow();
+
+// The screen is kept awake automatically - you asked that it never sleep, so
+// there is no button for it. The browser releases the lock whenever the tab is
+// hidden; it is asked for again at login, on return, and on any touch.
+async function wakeOn(want){
+  wakeWanted = want;
+  if (!want){ if (wakeLock){ try{ await wakeLock.release(); }catch(e){} wakeLock = null; } return; }
+  if (wakeLock) return;                 // one is enough; asking again stacks them
+  if (!("wakeLock" in navigator)){ wakeWanted = false;
+    note("this browser cannot keep the screen awake - set its sleep timer to Never"); return; }
+  try{ wakeLock = await navigator.wakeLock.request("screen");
+       wakeLock.addEventListener("release", () => { wakeLock = null; }); }
+  catch(e){ /* not allowed yet: the next touch asks again */ }
+}
+// some browsers only grant it from a user gesture, so any touch tries again
+document.addEventListener("pointerdown", () => {
+  if (connected && wakeWanted && !wakeLock) wakeOn(true);
+}, {passive: true});
+// (the AUDIO box at the top right is the one volume control)
+
+$("#go").onclick = () => { const k = $("#key").value.trim();
+  if (!k){ $("#gatemsg").textContent = "Enter the passkey the radio uses."; return; }
+  setState("connecting"); connect(k); };
+$("#key").addEventListener("keydown", e => { if (e.key === "Enter") $("#go").click(); });
+// KBD on the radio raises the radio's own on-screen keyboard and takes
+// 150px off its layout. Neither helps from a tablet, which has a keyboard
+// of its own, and the layout shift would put the page out of step with the
+// radio. So here it opens the TEXT box for typing, which is what that
+// keyboard is for.
+let kbdOn = false;
+$("#kbdbtn").onclick = () => {
+  const e = byLabel["TEXT"];
+  if (e) fieldTap(e);
+};
+
+// UTC and the local clock, under the waterfall's right corner
+function tick(){
+  const d = new Date();
+  const utc = d.getUTCHours().toString().padStart(2,"0") + ":" +
+              d.getUTCMinutes().toString().padStart(2,"0") + ":" +
+              d.getUTCSeconds().toString().padStart(2,"0");
+  let ist;
+  try{
+    ist = new Intl.DateTimeFormat("en-GB", {timeZone:"Asia/Kolkata", hour:"2-digit",
+            minute:"2-digit", second:"2-digit", hour12:false}).format(d);
+  }catch(e){
+    const i = new Date(d.getTime() + (5*60+30)*60000);
+    ist = i.getUTCHours().toString().padStart(2,"0") + ":" +
+          i.getUTCMinutes().toString().padStart(2,"0") + ":" +
+          i.getUTCSeconds().toString().padStart(2,"0");
+  }
+  const b = $("#wfB");
+  if (b) b.innerHTML = "<b>UTC</b>" + utc + "<br><b>IST</b>" + ist;
+}
+tick(); setInterval(tick, 1000);
+
+setDbWindow();
+applyMode("LSB");
+document.querySelectorAll(".fld").forEach(fitLabel);
+showPage(); fit();
+if (location.protocol !== "https:" && location.hostname !== "localhost")
+  $("#gatemsg").textContent = "Served over http, so the browser will not allow the "
+    + "microphone - you can receive but not transmit. Use the https address to transmit.";
+</script>
+</body>
+</html>

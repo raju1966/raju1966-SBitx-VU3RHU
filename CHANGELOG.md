@@ -2,6 +2,60 @@
 
 All notable changes to this project. Dates are in the format YYYY-MM-DD.
 
+## Update 2026-12-25
+One-command install of everything, the December DSP refinements, and remote operation.
+
+### Added
+- **Remote operation** from a laptop, phone or tablet (`remote/`). The page `m.html`,
+  served by the radio over HTTPS on port 8443, is an exact copy of the radio's screen:
+  all nine menu pages, the spectrum and waterfall, receive audio in the browser, and
+  transmit from the browser's microphone (TX/RX button, VOX, headset).
+  - USBS / USBM on the page switch the laptop's own USB speaker and microphone.
+  - HSET routes receive and transmit audio through a headset on the laptop.
+  - SCRN (below SET) turns the radio's own screen and speaker off, so only the
+    laptop is heard and seen; restored when switched back on, also after a restart.
+  - Spectrum trace in two colours (blue for noise, red for signals well above it),
+    with a +/-20 dB scale and white frequency figures.
+  - Choosing FT8 moves to the band's FT8 frequency, as on the radio.
+  - 2TONE has TX and RX buttons, for antenna tuning.
+  - EQRX / EQTX: EQ ON (light blue, bands adjustable) or FLAT (bands at 0, locked).
+  - Controls at 0 read OFF, as on the radio (FMNT, NRVL, NBVL, VOLM, VXTH, VXHT, FreeDV).
+  - SWPT refuses to start a sweep until SWPW has been set, so a stray tap cannot transmit.
+- **One-command install** (`install.sh`) for everything in the repository, including
+  FreeDV. codec2 is bundled (`freedv/codec2-main.zip`) and built with plain `make`
+  (`freedv/codec2-nocmake/`), so nothing is downloaded and cmake is not needed.
+- **Backups you can go back to.** Before changing anything the installer backs up the whole
+  `~/sbitx` as a folder and as a single `.tar.gz` file on the Pi, and copies the file to a
+  USB stick if one is plugged in. `restore.sh` lists every backup (Pi, USB stick, or a file
+  copied back from the laptop) and restores the chosen one; the current version is kept.
+  `restore.sh --settings` brings back only the settings, logbook and recordings, for a new SD card.
+- Manual section 2.3: step-by-step for installing again, updating, a new SD card and going back.
+- `enable_realtime.sh`: lets the AI noise reduction run at realtime priority (run by the installer).
+- `tools/sbitx-fdv-check/`: read-only check of FreeDV and RADE on a radio.
+
+### Changed
+- **FMNT / FVLY** rewritten: the formant and valley bands are found from the spectrum
+  itself (prominence measured against fine and broad smoothing), applied only while
+  speech is present, and measured in `~/sbitx/dsp.log`. This replaces the LPC envelope,
+  which lifted almost none of the passband.
+- **AINR** worker now runs at realtime priority 2, just above ordinary work and below the
+  sound threads; it was getting about a third of the CPU time it needs, which made the
+  audio flutter. Messages go to `~/sbitx/ainr.log`.
+- Voice recorder WAV export: files opened in binary mode and checked; "record off"
+  closes the file properly.
+- The installer no longer runs `make clean`; a failed build leaves the working radio in place.
+- **RADE V1 and V2 (RADE, RAD2) bundled.** The RADE source (freedv/rade_c, Dec 2026) and
+  Opus 1.6.1 ship in `freedv/rade/`, and `freedv/rade/rade-nocmake/` builds them with plain
+  `make` - no download and no cmake, so it works on Debian Buster. The installer builds
+  them, runs speech through V1 and V2 and back to check they decode, and times them.
+  A previous `libradex.so` is kept as `libradex.so.old`.
+
+### Fixed
+- Remote: USB microphone and speaker on the laptop could not both be on.
+- Remote: VOX did not respond to the browser microphone.
+- Remote: the radio's speaker could still be heard in FT8 with SCRN off.
+- Remote: frequency shown on the page could differ from the radio after choosing FT8.
+
 ## Update 2026-11-13
 Files changed: `sbitx_gtk.c`, the install scripts, the new `fix_usb_audio.sh`, the manual and these documents.
 `sbitx.c` and `usbaudio.c` are unchanged.

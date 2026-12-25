@@ -18,12 +18,20 @@
   still notice a slow return on busy bands. Reports with the console `[TXRX]` lines are welcome.
 
 ## FreeDV
-- The RADE modes are listed but **do not work on Debian Buster**; they need newer system libraries. 700D, 700E and 1600 work.
-- codec2 must be built once on the Pi (the installer does this and takes 10 to 20 minutes).
+- 700D, 700E and 1600 install from the bundled codec2, with no download.
+- RADE and RAD2 are built from the bundled source and checked by a loopback test at install.
+  They have not yet been tried on the air.
+- RADE needs a Pi fast enough to run it in real time; the installer reports whether yours is,
+  and so does `tools/sbitx-fdv-check/check.sh`.
+- Building RADE needs about 1 GB of free memory for a few minutes.
 
 ## Not implemented yet
 - BW shift display on the screen during RX and TX.
 - Separate RX and TX bandwidth selection.
 
-## Licence
-- The licence of the original sBitx code is pending confirmation from its authors. See `NOTICE.md`.
+## Remote operation
+- The browser allows the microphone only over HTTPS. The certificate is made on the
+  radio and is self-signed, so each browser warns once; accept it.
+- On Windows, a USB speaker or microphone that Windows has set to "Don't allow"
+  (Settings > System > Sound) is not offered to the page. Set it to Allow.
+- After every update press Ctrl-F5 on the page so the browser loads the new version.

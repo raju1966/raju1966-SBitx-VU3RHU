@@ -1,0 +1,9 @@
+*.o
+*.d
+sbitx
+sbitx_freedv
+audio/*.wav
+*.tar.gz
+# bundled sources the one-click install needs
+!freedv/rade/opus-1.6.1.tar.gz
+*~

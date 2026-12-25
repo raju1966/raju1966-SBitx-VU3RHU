@@ -24,6 +24,8 @@
 #include "freedv_ext.h"
 #endif
 #include "sdr_ui.h"
+#include <stdarg.h>
+#include <sys/stat.h>
 #include "sound.h"
 #include "i2cbb.h"
 #include "si5351.h"
@@ -123,25 +125,97 @@ double contour_freq_hz = 1200.0;
 int contour_width_hz = 150;
 double contour_gain_db = 18.0;  // boost amount at the peak - raised again (was 12dB) for more prominence
 
-// --- Formant-Aware DSP (re-added feature) ---
+// --- Formant-Aware DSP ---
 // Rabiner & Gold's source-filter model treats the vocal tract as an
-// all-pole filter; its resonances (formants) carry vowel identity and
-// voice timbre. Plain per-bin spectral subtraction (the NR stage above)
-// doesn't know where those resonances are, so it can shave energy off
-// formant peaks exactly as readily as it does noise-filled valleys. This
-// stage estimates the vocal-tract envelope each frame via LPC
-// (autocorrelation + Levinson-Durbin recursion), then uses that envelope
-// to reduce NR's subtraction near formant peaks and increase it in the
-// gaps between them (valley_atten), where musical-noise artifacts
-// concentrate.
-// Separate on/off flag, distinct from the 0-10 level -- 0 is now a valid
-// "on, at lowest intensity" setting, not the same as being off.
+// all-pole filter whose resonances (formants) carry vowel identity and
+// voice timbre. Between the formants sit the gaps, where little speech
+// energy lives and where band noise and NR's musical-noise artefacts are
+// most audible. FMNT lifts the formants, FVLY suppresses the gaps. Both
+// work from a single measurement of the passband's own spectral envelope,
+// taken in STEP 5D of rx_linear() -- see the long note there for how it
+// is done, and for what the earlier LPC-on-the-IF version got wrong.
 int formant_protect_enabled = 0;
-double valley_atten = 0.0;
-int formant_valley_enabled = 0;  // separate from formant_protect_enabled -- fully independent toggle
-int formant_valley_level = 1;    // 1-20, non-formant (valley) bin suppression amount
-#define LPC_ORDER 10
-static double lpc_envelope[MAX_BINS] = {0};
+double valley_atten = 0.0;          // FMNT level, 0-20
+int formant_valley_enabled = 0;     // independent of formant_protect_enabled
+int formant_valley_level = 1;       // FVLY level, 1-20
+#define FMNT_MAX_DB  12.0           // most FMNT can lift a formant
+#define FVLY_MAX_DB  12.0           // most FVLY can cut an inter-formant gap
+// THRESHOLDS ARE A FRACTION OF THE MEASURED SPREAD, NOT FIXED dB.
+//
+// The previous version used absolute thresholds: act above 1 dB of
+// prominence, full effect by 4 dB. Those came from a bench test on clean
+// synthetic vowels, and on the radio they did essentially nothing --
+// dsp.log measured FMNT lifting 0.0% of the passband by 0.12 dB with the
+// control at 9 and the speech gate wide open at 0.91.
+//
+// Real received audio has nothing like the formant contrast of a
+// synthesised vowel: HF noise fills the gaps between formants, the other
+// station's processing flattens the peaks, and NRVL has already smoothed
+// what is left before this stage sees it. Measured on the bench against
+// contrast, a fixed 1 dB threshold reaches 51% of the passband at 24 dB
+// of contrast, 22% at 6 dB, 6% at 3 dB and 0% once noise is added, while
+// the same spectra thresholded at half the prominence's own RMS spread
+// give 37 / 35 / 37 / 29%. Nearly constant across a twelvefold range.
+//
+// So the thresholds now scale with the spread the signal actually has.
+// The control sets how deep the shaping goes; it no longer also decides
+// whether anything happens at all.
+#define FMNT_DEAD_FRAC 0.5          // lift above half the prominence spread
+#define FVLY_DEAD_FRAC 0.7          // cut below a slightly stricter fraction
+#define FMNT_REF_FRAC  0.5          // full effect one half-spread further up
+#define FMNT_SIGMA_MIN 0.15         // dB; below this there is no structure to act on
+
+// Speech-gate calibration. The gate scales FMNT and FVLY by how sure the
+// radio is that it is hearing speech, and it is measured as the passband
+// level divided by a slow estimate of the noise floor.
+//
+// The original 1.4 / 2.5 came from a signal that had not been through an
+// AGC. On the air it is measured at 0.08 -- the AGC holds the passband
+// level nearly constant, which is the very dynamic range this ratio is
+// made of, so the gate almost never opened and both controls ran at about
+// a twelfth of their depth: 0.19 dB average where 6 dB was available.
+//
+// These are deliberately low. The window line in dsp.log now reports the
+// ratio actually seen, so they can be set from measurement rather than
+// from a guess.
+#define FMNT_VAD_LO  1.05           // at or below this, noise only
+#define FMNT_VAD_HI  1.60           // at or above this, speech
+#define FMNT_MAX_BAND (MAX_BINS/2)
+static double fmnt_logmag[FMNT_MAX_BAND];
+static double fmnt_fine[FMNT_MAX_BAND];
+static double fmnt_broad[FMNT_MAX_BAND];
+static double fmnt_prom[FMNT_MAX_BAND];
+static double fmnt_gdb[FMNT_MAX_BAND];
+
+// --- FMNT / FVLY effect measurement ---------------------------------------
+// Whether these two are doing anything was, until now, a question that could
+// only be answered by ear -- and on a dead band, not at all. The AI noise
+// reduction had the same problem and a 30 second log line settled it in one
+// window, so these get the same treatment.
+//
+// The figures are taken from the FINISHED mask, after smoothing and after the
+// edge taper, because that is what actually multiplies the spectrum. A bin
+// lifted is counted to FMNT and a bin cut to FVLY: once the mask is smoothed
+// the two blend at the edges, so the sign is the fair way to attribute them.
+static unsigned long fm_blocks     = 0;   // blocks measured this window
+static unsigned long fm_bins_total = 0;   // passband bins seen
+static unsigned long fm_bins_up    = 0;   // ...of which lifted
+static unsigned long fm_bins_dn    = 0;   // ...of which cut
+static double        fm_sum_up     = 0.0; // dB lifted, summed over those bins
+static double        fm_sum_dn     = 0.0; // dB cut
+static double        fm_peak_up    = 0.0;
+static double        fm_peak_dn    = 0.0;
+static double        fm_gate_sum   = 0.0; // speech gate, averaged
+static double        fm_ratio_sum  = 0.0; // VAD ratio, averaged over the window
+static double        fm_ratio_max  = 0.0; // and its highest value in the window
+static double        fm_sigma_sum  = 0.0; // prominence spread, averaged -- the
+                                          // figure the thresholds scale from,
+                                          // logged so it can be checked against
+                                          // a real receiver instead of a bench
+                                          // signal. That mismatch is what made
+                                          // the previous fixed thresholds inert.
+static time_t        fm_last_report = 0;
+static double fmnt_gsm[FMNT_MAX_BAND];
 
 // --- Dynamic Noise Blanker (new feature) ---
 // Time-domain impulse detector, operating on raw RX IF samples before any
@@ -442,7 +516,11 @@ FILE *wav_start_writing(const char* path)
     uint32_t chunkSize = 4 + (8 + subChunk1Size) + (8 + subChunk2Size);
     char format[4] = { 'W', 'A', 'V', 'E' };
 
-    FILE* f = fopen(path, "w");
+    FILE* f = fopen(path, "wb");
+    if (!f)
+        return NULL;   // a missing, full or read-only USB stick used to
+                       // reach the fwrite() below with a NULL file and
+                       // take the radio down with it
 
     // NOTE: works only on little-endian architecture
     fwrite(chunkID, sizeof(chunkID), 1, f);
@@ -462,6 +540,27 @@ FILE *wav_start_writing(const char* path)
     fwrite(&subChunk2Size, sizeof(subChunk2Size), 1, f);
 		
 		return f;
+}
+
+// Close a recording and write the two lengths the header was opened with as
+// 0xFFFFFFFF placeholders. Without this every file claims a 4 GB data chunk:
+// players that read to end-of-file cope, strict ones refuse it, and the
+// duration shown is meaningless -- which matters when the file is being sent
+// to somebody else to look at.
+void wav_stop_writing(FILE *f){
+	if (!f)
+		return;
+	fflush(f);
+	long end = ftell(f);
+	if (end >= 44){
+		uint32_t data_bytes = (uint32_t)(end - 44);
+		uint32_t riff_size  = (uint32_t)(end - 8);
+		if (fseek(f, 4, SEEK_SET) == 0)
+			fwrite(&riff_size, sizeof(riff_size), 1, f);
+		if (fseek(f, 40, SEEK_SET) == 0)
+			fwrite(&data_bytes, sizeof(data_bytes), 1, f);
+	}
+	fclose(f);
 }
 
 void wav_record(int32_t *samples, int count){
@@ -684,105 +783,111 @@ void my_fftw_execute(fftw_plan f){
 
 static int32_t rx_am_avg = 0;
 
-// Estimate the vocal-tract spectral envelope for the current block of real
-// RX samples, via the autocorrelation method + Levinson-Durbin recursion
-// (the standard LPC technique described by Rabiner & Gold). Fills
-// lpc_envelope[MAX_BINS] with a smooth magnitude-response curve whose
-// peaks mark the formant locations for this frame.
-void compute_formant_envelope(int32_t *samples, int n_samples){
-	double frame[MAX_BINS];
-	double r_ac[LPC_ORDER + 1];
-	double a[LPC_ORDER + 1], a_prev[LPC_ORDER + 1];
-	double lpc_coeffs[LPC_ORDER];
-	int i, j, k;
-	double err;
+// Which bins of the ROTATED spectrum (r->fft_freq, after STEP 4) hold the
+// passband audio, as a contiguous range. dsp_nr_bins() answers the same
+// question but decimates wide passbands for its readout; the formant
+// stage needs every bin, so it has its own.
+// ---------------------------------------------------------- DSP logging --
+//
+// ONE CLOCK FOR EVERYTHING THAT GETS LOGGED.
+//
+// This radio keeps two clocks. ntputil.c maintains the radio's own:
+//
+//     time_t time_sbitx(){
+//         if (!time_delta) return time(NULL);
+//         else return time_delta + (long)(millis()/1000l);
+//     }
+//
+// It is set from the RTC, it is what the titlebar, the clock field and FT8
+// use, and it is displayed as UTC with a trailing Z. The operating system's
+// clock is a separate thing and on a radio that has not reached an NTP
+// server it can be hours out -- which is exactly what happened: panel.log
+// showed pairs of adjacent lines stamped 03:47:20 and 10:47:20, seven hours
+// apart, because some lines came from one clock and some from the other.
+//
+// So every log this build writes is timestamped from the radio's own clock
+// and formatted as UTC, the same clock and the same zone as the screen and
+// as FT8. Set the operating system to UTC as well and there is then only
+// one time anywhere on the radio:
+//
+//     sudo timedatectl set-timezone UTC
+//
+time_t dsp_log_now(void){
+	return time_sbitx();
+}
 
-	if (n_samples > MAX_BINS)
-		n_samples = MAX_BINS;
+void dsp_log_stamp(char *buf, size_t len){
+	time_t tt = dsp_log_now();
+	struct tm tmv;
+	gmtime_r(&tt, &tmv);                 // UTC, never the local zone
+	strftime(buf, len, "%H:%M:%SZ", &tmv);
+}
 
-	// Hamming window before autocorrelation -- standard practice, reduces
-	// edge artifacts from treating a finite block as if periodic.
-	for (i = 0; i < n_samples; i++){
-		double w = 0.54 - 0.46 * cos(2.0 * M_PI * i / (n_samples - 1));
-		frame[i] = ((double)samples[i] / 2000000000.0) * w;
-	}
+// Appends one line to ~/sbitx/dsp.log, starting the file over once it passes
+// a quarter megabyte so it cannot fill the card.
+void dsp_log_line(const char *fmt, ...){
+	const char *home = getenv("HOME");
+	char path[256], when[32];
+	struct stat st;
+	va_list ap;
 
-	for (i = 0; i <= LPC_ORDER; i++){
-		r_ac[i] = 0.0;
-		for (j = 0; j < n_samples - i; j++)
-			r_ac[i] += frame[j] * frame[j + i];
-	}
-
-	if (r_ac[0] < 1e-12){
-		// silence/near-silence this frame -- flatten the envelope so NR
-		// falls back to its normal, unprotected behavior
-		for (k = 0; k < MAX_BINS; k++)
-			lpc_envelope[k] = 1.0;
+	snprintf(path, sizeof(path), "%s/sbitx/dsp.log", home ? home : "/home/pi");
+	const char *mode = (stat(path, &st) == 0 && st.st_size > 262144) ? "w" : "a";
+	FILE *f = fopen(path, mode);
+	if (!f)
 		return;
+
+	dsp_log_stamp(when, sizeof(when));
+	fprintf(f, "%s  ", when);
+	va_start(ap, fmt);
+	vfprintf(f, fmt, ap);
+	va_end(ap);
+	fputc('\n', f);
+	fclose(f);
+}
+
+static int fmnt_band(struct rx *r, int *lo_bin, int *hi_bin){
+	double hz_per_bin = 96000.0 / MAX_BINS;
+	double a = fabs((double)r->low_hz), b = fabs((double)r->high_hz);
+	double lo_hz = a < b ? a : b, hi_hz = a < b ? b : a;
+	int lo = (int)ceil(lo_hz / hz_per_bin);
+	int hi = (int)floor(hi_hz / hz_per_bin);
+
+	if (lo < 1) lo = 1;
+	if (hi > MAX_BINS/2 - 1) hi = MAX_BINS/2 - 1;
+
+	// LSB and CWR keep their audio in the upper half of the rotated
+	// spectrum, mirrored: audio frequency rises as the bin index falls.
+	// Smoothing along the bin index is the same operation either way, so
+	// everything below works on the range as it stands.
+	if (r->mode == MODE_LSB || r->mode == MODE_CWR){
+		int t = lo;
+		lo = MAX_BINS - hi;
+		hi = MAX_BINS - t;
 	}
 
-	for (i = 0; i <= LPC_ORDER; i++)
-		a[i] = 0.0;
-	err = r_ac[0];
+	if (hi - lo + 1 < 24)                      // too narrow to find a formant in
+		return 0;
+	if (hi - lo + 1 > FMNT_MAX_BAND)
+		hi = lo + FMNT_MAX_BAND - 1;
 
-	for (i = 1; i <= LPC_ORDER; i++){
-		double acc = r_ac[i];
-		for (j = 1; j < i; j++)
-			acc -= a[j] * r_ac[i - j];
-		double refl = acc / err;
+	*lo_bin = lo;
+	*hi_bin = hi;
+	return 1;
+}
 
-		for (j = 0; j <= LPC_ORDER; j++)
-			a_prev[j] = a[j];
-		a[i] = refl;
-		for (j = 1; j < i; j++)
-			a[j] = a_prev[j] - refl * a_prev[i - j];
-
-		err *= (1.0 - refl * refl);
-		if (err <= 1e-9)
-			err = 1e-9;
-	}
-
-	for (k = 0; k < LPC_ORDER; k++)
-		lpc_coeffs[k] = a[k + 1];
-
-	// Evaluate the all-pole filter's magnitude response |H(w)| = 1/|A(w)|
-	// at each FFT bin frequency -- this is the formant envelope.
-	double sum_env = 0.0;
-	for (k = 0; k < MAX_BINS; k++){
-		double w = 2.0 * M_PI * k / MAX_BINS;
-		double re = 1.0, im = 0.0;
-		for (j = 1; j <= LPC_ORDER; j++){
-			re -= lpc_coeffs[j - 1] * cos(j * w);
-			im += lpc_coeffs[j - 1] * sin(j * w);
-		}
-		double denom = sqrt(re * re + im * im);
-		if (denom < 1e-6)
-			denom = 1e-6;
-		lpc_envelope[k] = 1.0 / denom;
-		sum_env += lpc_envelope[k];
-	}
-
-	double avg_env = sum_env / MAX_BINS;
-	if (avg_env > 1e-9)
-		for (k = 0; k < MAX_BINS; k++)
-			lpc_envelope[k] /= avg_env;
-
-	// On noise the envelope the LPC finds changes from block to block, so the
-	// FMNT peaks and FVLY valleys would jump about and the noise would warble
-	// ("gurgle"). Speech formants move much more slowly than that, so the
-	// envelope is smoothed over about 40 ms before it is used.
-	static double env_s[MAX_BINS];
-	static int env_s_init = 0;
-	if (!env_s_init){
-		for (k = 0; k < MAX_BINS; k++)
-			env_s[k] = lpc_envelope[k];
-		env_s_init = 1;
-	}
-	else{
-		for (k = 0; k < MAX_BINS; k++){
-			env_s[k] = 0.85 * env_s[k] + 0.15 * lpc_envelope[k];
-			lpc_envelope[k] = env_s[k];
-		}
+// Box average of n values, +/-w wide. Shortened at the ends rather than
+// wrapped: the passband does not continue past its own edges.
+static void fmnt_boxcar(const double *in, double *out, int n, int w){
+	int i, j;
+	for (i = 0; i < n; i++){
+		int a = i - w, b = i + w;
+		double acc = 0.0;
+		if (a < 0) a = 0;
+		if (b > n - 1) b = n - 1;
+		for (j = a; j <= b; j++)
+			acc += in[j];
+		out[i] = acc / (b - a + 1);
 	}
 }
 
@@ -916,6 +1021,8 @@ static int dsp_cmp_double(const void *a, const void *b){
 // Which bins of r->fft_freq hold the passband audio. The stored edges are
 // negative for LSB at startup (add_rx(..., -3000, -300)) and positive once
 // the UI has set them, so use absolute values and order them.
+static double fmnt_vad_gate = 0.0;   // 0 = noise only, 1 = speech
+
 static int dsp_nr_bins(struct rx *r, int *first, int *count, int *stride){
 	double hz_per_bin = 96000.0 / MAX_BINS;
 	double a = fabs((double)r->low_hz), b = fabs((double)r->high_hz);
@@ -1141,12 +1248,6 @@ void rx_linear(int32_t *input_rx,  int32_t *input_mic,
 	int i, j = 0;
 	double i_sample, q_sample;
 
-	// formant-aware DSP: refresh the envelope estimate for this block of
-	// real RX samples before any further processing. Needed by either
-	// FMNT (peak boost) or FVLY (valley suppression) independently.
-	if (formant_protect_enabled || formant_valley_enabled)
-		compute_formant_envelope(input_rx, n_samples);
-
 	//STEP 1: first add the previous M samples to
 	for (i = 0; i < MAX_BINS/2; i++)
 		fft_in[i]  = fft_m[i];
@@ -1251,92 +1352,340 @@ void rx_linear(int32_t *input_rx,  int32_t *input_mic,
 		nrm_was_on = baseline_nr_enabled && !RX_DSP_BYPASS();
 	}
 
-	// STEP 5D: Real-Time Formant Enhancer -- FMNT (peak boost) and FVLY
-	// (valley suppression) are fully independent, separately-toggled
-	// features that happen to share the same underlying per-bin
-	// classification (peak vs valley, from the live LPC envelope). Either
-	// can be on with the other off.
-	//   - FMNT: PEAK bins (lpc_envelope[k] > 1.0) get boosted, scaled by
-	//     valley_atten (0-20). 400-700Hz is excluded from this boost
-	//     specifically: that range typically holds F1, the strongest
-	//     resonance in most voiced speech, and boosting it is a
-	//     well-known cause of a "boomy"/"chesty" character. F2/F3
-	//     (roughly 900Hz-3.5kHz) still get boosted normally.
-	//   - FVLY: VALLEY bins (everywhere else, i.e. NOT a formant peak)
-	//     get suppressed, scaled by formant_valley_level (1-20) -- the
-	//     same residual-floor principle Baseline NR already uses (retain
-	//     a minimum fraction rather than fully zeroing) to avoid
-	//     musical-noise artifacts from over-suppression.
+	// STEP 5D: Real-Time Formant Enhancer -- FMNT (formant boost) and FVLY
+	// (inter-formant suppression). Independent controls, one shared
+	// measurement.
+	//
+	// WHAT THE PREVIOUS VERSION GOT WRONG
+	//
+	// It fitted a 10th-order LPC model to input_rx: the raw ADC stream,
+	// the whole 48 kHz-wide IF, before tuning, before sideband selection,
+	// before filtering. It evaluated that model at bin k of the IF, and
+	// then applied the result to r->fft_freq[k] -- which by this point has
+	// been ROTATED by r->tuned_bin in STEP 4. Bin k of the envelope and
+	// bin k of the spectrum were two different frequencies, offset by
+	// wherever the VFO happened to be sitting.
+	//
+	// So the gain pattern bore no relation to the speaker's formants. It
+	// was a comb at arbitrary frequencies, re-fitted every 10.7 ms from
+	// whatever noise and signals occupied the 48 kHz IF. That is a vocoder
+	// driven by the wrong carrier, and it is why it sounded synthesised,
+	// why the artefact changed with the band, and why it grew with the
+	// level control. Reducing the depth only made less of a wrong thing.
+	//
+	// (Separately: a 10th-order LPC fit across 0-48 kHz has five pole
+	// pairs to cover 48 kHz. Speech needs that many across 0-4 kHz. Even
+	// correctly indexed, it could not have resolved a single formant.)
+	//
+	// WHAT IT DOES NOW
+	//
+	// The envelope is measured from the audio the listener will actually
+	// hear -- the passband bins of r->fft_freq -- in the same frequency
+	// frame as the spectrum it modifies. No LPC, no sample-rate mismatch,
+	// nothing left to mis-index.
+	//
+	//   fine  = log magnitude averaged over +/-5 bins (+/-235 Hz). Wider
+	//           than the pitch harmonic spacing (2-4 bins), so the
+	//           harmonics average away; narrower than the formant spacing
+	//           (~20 bins), so the formant shape survives.
+	//   broad = fine averaged over +/-24 bins (+/-1.1 kHz): the overall
+	//           spectral tilt, with the formants smoothed out of it too.
+	//   prom  = fine - broad, in dB. Positive on a formant, negative in
+	//           the gap between two. This is what both controls act on.
+	//           It is slow-moving by construction, so it needs no heavy
+	//           time smoothing to keep it from chattering at block rate.
+	//
+	// FMNT lifts the positive side, FVLY cuts the negative side, each by
+	// up to 6 dB at full level, both scaled by the speech gate so that
+	// neither does anything to a band carrying only noise.
+	//
+	// THE DEADBAND
+	//
+	// The gate shuts on noise, but a band where a signal fades in and out
+	// holds it part-open, and then the hiss around the voice would get a
+	// shifting comb of its own -- which is what the drone was. So nothing
+	// happens below the adaptive deadband either.
+	//
+	// The size of that floor was calibrated twice, and the first attempt
+	// was wrong in a way worth recording.
+	//
+	// It was first set to 2 dB by comparing CLEAN synthetic noise against a
+	// CLEAN synthetic vowel, where the two separate perfectly: 99% of noise
+	// bins under 1 dB, 78% of vowel bins above 2 dB. On that evidence 2 dB
+	// looked free.
+	//
+	// Real off-air audio does not behave that way. The noise rides on top
+	// of the speech rather than sitting beside it, and the fine/broad
+	// difference shrinks accordingly. Measured on a vowel with noise added
+	// at realistic ratios, a 2 dB floor let FMNT touch 37% of the passband
+	// at 20 dB SNR but only 11% at 10 dB -- an average of a quarter of a
+	// decibel across the band, which is nothing. That is why it was
+	// reported as doing nothing on the air while passing every bench test.
+	//
+	// At 1 dB, with the full effect reached 3 dB above it: 48% of the
+	// passband at 20 dB SNR and 38% at 10 dB, averaging +2.6 dB and
+	// +1.0 dB. Noise with no signal at all still reaches 0.1% of bins and
+	// applies 0.00 dB, so the drone guard is untouched.
 	if ((formant_protect_enabled || formant_valley_enabled) && !RX_DSP_BYPASS()){
-		static double sum_before_fmnt = 0, sum_after_fmnt = 0;
-		static time_t last_fmnt_log = 0;
-		int k;
-		double hz_per_bin = 96000.0 / MAX_BINS;
+		int lo_bin = 0, hi_bin = 0;
 
-		for (k = 0; k < MAX_BINS; k++){
-			double mag = cabs(r->fft_freq[k]);
+		if (fmnt_band(r, &lo_bin, &hi_bin)){
+			double hz_per_bin = 96000.0 / MAX_BINS;
+			int n = hi_bin - lo_bin + 1;
+			int p;
 
-			double bin_freq_hz = (k <= MAX_BINS/2) ? (k * hz_per_bin) : ((k - MAX_BINS) * hz_per_bin);
-			double abs_freq_hz = fabs(bin_freq_hz);
+			// IS THERE ANY SPEECH TO WORK ON?
+			//
+			// On a band carrying nothing but noise there are no formants,
+			// so shaping the spectrum only carves a pattern into the hiss,
+			// and that is heard as a drone. Both controls are scaled by
+			// whether speech is present. The floor follows the quietest
+			// recent blocks and creeps up slowly, so it settles on the
+			// noise and not on the voice.
+			static double vad_floor = 0.0;
+			static double vad_gate = 0.0;
+			{
+				double e = 0.0;
+				for (p = 0; p < n; p++)
+					e += cabs(r->fft_freq[lo_bin + p]);
+				e /= n;
 
-			double formant_factor = lpc_envelope[k];
-			if (formant_factor > 2.0)
-				formant_factor = 2.0;
+				if (vad_floor <= 0.0)
+					vad_floor = e;
+				else if (e < vad_floor)
+					vad_floor += 0.25 * (e - vad_floor);     // drop to a new quiet quickly
+				else
+					vad_floor += 0.0008 * (e - vad_floor);   // rise very slowly
 
-			double gain = 1.0;
+				double ratio = (vad_floor > 1e-9) ? (e / vad_floor) : 1.0;
+				double want = (ratio - FMNT_VAD_LO)
+				              / (FMNT_VAD_HI - FMNT_VAD_LO);
+				if (want < 0.0) want = 0.0;
+				if (want > 1.0) want = 1.0;
+				double a = (want > vad_gate) ? 0.30 : 0.015;  // opens fast, closes slowly
+				vad_gate += a * (want - vad_gate);
 
-			if (formant_factor > 1.0){
-				// Peak bin -- boost only if FMNT is on, unless inside the
-				// F1-exclusion zone.
-				if (formant_protect_enabled && (abs_freq_hz < 400.0 || abs_freq_hz > 700.0)){
-					double peak_strength = formant_factor - 1.0;
-					if (peak_strength > 1.0)
-						peak_strength = 1.0;
-					gain = 1.0 + (valley_atten * 0.15) * peak_strength;  // level 20, strongest peak -> 4x
-				}
-				// else: FMNT off, or inside 400-700Hz -- no boost, gain stays 1.0
+				fm_ratio_sum += ratio;
+				if (ratio > fm_ratio_max)
+					fm_ratio_max = ratio;
 			}
-			else{
-				// Valley bin -- suppress only if FVLY is on, with a
-				// residual floor to avoid musical-noise artifacts.
-				if (formant_valley_enabled){
-					double valley_depth = 1.0 - formant_factor;   // 0 (right at average) to 1 (deep valley)
-					double suppress_amount = (formant_valley_level * 0.04) * valley_depth;  // level 20, deepest valley -> 0.8
-					gain = 1.0 - suppress_amount;
-					if (gain < 0.15)
-						gain = 0.15;   // residual floor, same principle as NR_RESIDUAL
-				}
-				// else: FVLY off -- no suppression, gain stays 1.0
+			fmnt_vad_gate = vad_gate;
+
+			// 1. the passband in dB
+			for (p = 0; p < n; p++){
+				double m = cabs(r->fft_freq[lo_bin + p]);
+				if (m < 1e-12)
+					m = 1e-12;
+				fmnt_logmag[p] = 20.0 * log10(m);
 			}
 
-			// smooth the gain over time (about 3 blocks): on noise alone the
-			// envelope wanders from block to block and an unsmoothed gain
-			// is heard as gurgle
-			static double gsm[MAX_BINS];
-			static int gsm_init = 0;
-			if (!gsm_init){ for (int q = 0; q < MAX_BINS; q++) gsm[q] = 1.0; gsm_init = 1; }
-			gsm[k] += 0.3 * (gain - gsm[k]);
-			gain = gsm[k];
+			// 2. harmonics averaged out, formants kept
+			fmnt_boxcar(fmnt_logmag, fmnt_fine, n, 5);
 
-			double new_mag = mag * gain;
-			sum_before_fmnt += mag;
-			sum_after_fmnt += new_mag;
+			// 3. formants averaged out as well, leaving the tilt
+			fmnt_boxcar(fmnt_fine, fmnt_broad, n, 24);
 
-			double phase = carg(r->fft_freq[k]);
-			r->fft_freq[k] = new_mag * cexp(I * phase);
-		}
+			// 4. prominence, lightly smoothed over about 90 ms
+			static int prom_init = 0;
+			if (!prom_init){
+				for (p = 0; p < FMNT_MAX_BAND; p++)
+					fmnt_prom[p] = 0.0;
+				prom_init = 1;
+			}
+			for (p = 0; p < n; p++){
+				double want = fmnt_fine[p] - fmnt_broad[p];
+				fmnt_prom[p] += 0.12 * (want - fmnt_prom[p]);
+			}
 
-		// DIAGNOSTIC: prints once per second while either FMNT or FVLY is
-		// on -- real measurable magnitude before/after.
-		time_t now_fmnt = time(NULL);
-		if (now_fmnt != last_fmnt_log){
-			printf("[FMNT DIAG] fmnt=%s(%.1f) fvly=%s(%d) sum_before=%.1f sum_after=%.1f\n",
-				formant_protect_enabled ? "ON" : "OFF", valley_atten,
-				formant_valley_enabled ? "ON" : "OFF", formant_valley_level,
-				sum_before_fmnt, sum_after_fmnt);
-			sum_before_fmnt = 0;
-			sum_after_fmnt = 0;
-			last_fmnt_log = now_fmnt;
+			// 5. the gain each bin wants, in dB
+			//
+			// First, the spread of the prominence across this passband,
+			// which is what the thresholds are measured against. prom is
+			// zero-mean by construction -- it is fine minus a smoothed
+			// copy of fine -- so its RMS is a fair measure of how much
+			// spectral structure this signal actually has.
+			double fm_sigma = 0.0;
+			for (p = 0; p < n; p++)
+				fm_sigma += fmnt_prom[p] * fmnt_prom[p];
+			fm_sigma = sqrt(fm_sigma / n);
+
+			// Below this there is nothing worth shaping: silence, a dead
+			// band, or a bare carrier. Acting here would amplify
+			// arithmetic noise. The speech gate catches most of it
+			// already; this is the second line of defence.
+			int fm_has_structure = (fm_sigma >= FMNT_SIGMA_MIN);
+
+			double fm_dead_up = FMNT_DEAD_FRAC * fm_sigma;
+			double fm_dead_dn = FVLY_DEAD_FRAC * fm_sigma;
+			double fm_ref     = FMNT_REF_FRAC  * fm_sigma;
+			if (fm_ref < 1.0e-6)
+				fm_ref = 1.0e-6;                 // never divide by zero
+
+			for (p = 0; p < n; p++){
+				int k = lo_bin + p;
+				double prom = fmnt_prom[p];
+				double g_db = 0.0;
+
+				if (formant_protect_enabled && fm_has_structure && prom > fm_dead_up){
+					double s = (prom - fm_dead_up) / fm_ref;
+					if (s > 1.0)
+						s = 1.0;
+					double boost = (valley_atten / 20.0) * FMNT_MAX_DB * s * vad_gate;
+
+					// F1 sits around 400-700 Hz and is the strongest
+					// resonance in most voiced speech; lifting it as hard
+					// as F2 and F3 is a well-known route to a boomy,
+					// chesty sound. So it gets half the boost -- but
+					// RAMPED, from 500 Hz to 900 Hz, not switched at a
+					// line. A hard step here puts a 3 dB cliff between
+					// two neighbouring bins, which is a long impulse
+					// response in the middle of the passband: the same
+					// fault the band-edge taper below exists to prevent,
+					// and heard as ringing on every vowel.
+					double af = (k <= MAX_BINS/2) ? (k * hz_per_bin)
+					                              : ((MAX_BINS - k) * hz_per_bin);
+					double f1w = (af - 500.0) / 400.0;
+					if (f1w < 0.0) f1w = 0.0;
+					if (f1w > 1.0) f1w = 1.0;
+					boost *= 0.5 + 0.5 * f1w;
+
+					g_db += boost;
+				}
+				// FVLY keeps the higher floor. The two sides are not
+				// symmetric: FMNT lifts peaks, and noise has few of those,
+				// but noise is full of the shallow dips FVLY cuts into --
+				// which is precisely what the original drone was. Dropping
+				// both floors to 1 dB put the noise shaping back up to 45%
+				// of the speech shaping; with the valley side held at 2 dB
+				// it stays where it belongs.
+				if (formant_valley_enabled && fm_has_structure && prom < -fm_dead_dn){
+					double s = (-prom - fm_dead_dn) / fm_ref;
+					if (s > 1.0)
+						s = 1.0;
+					g_db -= (formant_valley_level / 20.0) * FVLY_MAX_DB * s * vad_gate;
+				}
+				fmnt_gdb[p] = g_db;
+			}
+
+			// 6. SMOOTH THE MASK ACROSS FREQUENCY, nine bins wide.
+			//
+			// This is not cosmetic. STEP 6 below multiplies the spectrum
+			// by this mask and STEP 7 takes one inverse FFT: that is an
+			// overlap-save convolution, with MAX_BINS/2 samples of room
+			// for the mask's impulse response. A mask with structure at
+			// the scale of a single bin has a response spanning the whole
+			// 2048, so the overflow wraps round the block and is heard as
+			// ringing.
+			//
+			// The prominence is smooth at the scale of its own +/-5 bin
+			// window but not from one bin to the next: where the log
+			// spectrum swings 20 dB between the bin entering that window
+			// and the one leaving it, the average moves about 2 dB in a
+			// single step.
+			//
+			// fmnt_test/leak.c measures what that costs, by taking the
+			// inverse FFT of the finished mask and totalling the energy
+			// that lands outside the +/-512 sample guard.
+			//
+			// The width was swept once the ceiling went up to 12 dB,
+			// because a bigger gain makes a steeper mask: at +/-3 bins the
+			// leakage was only 1.4x below the bar, at +/-4 it is 4.5x, and
+			// wider than that buys nothing while flattening the formant
+			// contrast. The mask range only falls from +/-12.0 to
+			// +/-11.4 dB in exchange.
+			fmnt_boxcar(fmnt_gdb, fmnt_gsm, n, 4);
+
+			// 7. taper the passband edges, then apply
+			double sum_db = 0.0;
+			for (p = 0; p < n; p++){
+				double g_db = fmnt_gsm[p];
+
+				// A step from full gain to none at the band edge is a
+				// long impulse response for the same reason, so the mask
+				// is brought back to 0 dB over the four bins at each end.
+				int edge = (p < n - 1 - p) ? p : (n - 1 - p);
+				if (edge < 4)
+					g_db *= edge / 4.0;
+
+				sum_db += g_db;
+
+				// Measure what is actually being applied. The 0.1 dB
+				// deadband keeps arithmetic dust out of the percentage.
+				if (g_db > 0.1){
+					fm_bins_up++;
+					fm_sum_up += g_db;
+					if (g_db > fm_peak_up) fm_peak_up = g_db;
+				} else if (g_db < -0.1){
+					fm_bins_dn++;
+					fm_sum_dn += -g_db;
+					if (-g_db > fm_peak_dn) fm_peak_dn = -g_db;
+				}
+
+				// A positive real scalar scales the magnitude and leaves
+				// the phase exactly as it was, which is what the old
+				// cabs/carg/cexp round trip was doing the long way.
+				if (g_db != 0.0)
+					r->fft_freq[lo_bin + p] *= pow(10.0, g_db / 20.0);
+			}
+
+			// Roll the per-block figures up and report every 30 s. The
+			// old version of this printed to stdout once a second, which
+			// on this radio goes to whichever terminal started sbitx --
+			// not a terminal anyone can read later over SSH. That is why
+			// there appeared to be no FMNT log at all.
+			fm_blocks++;
+			fm_bins_total += (unsigned long)n;
+			fm_gate_sum += vad_gate;
+			fm_sigma_sum += fm_sigma;
+
+			{
+				time_t now_fmnt = dsp_log_now();
+				if (fm_last_report == 0)
+					fm_last_report = now_fmnt;
+				else if (now_fmnt - fm_last_report >= 30){
+					double pct_up = fm_bins_total ?
+						100.0 * (double)fm_bins_up / (double)fm_bins_total : 0.0;
+					double pct_dn = fm_bins_total ?
+						100.0 * (double)fm_bins_dn / (double)fm_bins_total : 0.0;
+					double avg_up = fm_bins_up ? fm_sum_up / (double)fm_bins_up : 0.0;
+					double avg_dn = fm_bins_dn ? fm_sum_dn / (double)fm_bins_dn : 0.0;
+					double gate   = fm_blocks ? fm_gate_sum / (double)fm_blocks : 0.0;
+					double sigm   = fm_blocks ? fm_sigma_sum / (double)fm_blocks : 0.0;
+
+					if (formant_protect_enabled)
+						dsp_log_line("FMNT on %2.0f   lifting %5.1f%% of the passband"
+						             "   avg %+.2f dB   peak %+.2f dB",
+							valley_atten, pct_up, avg_up, fm_peak_up);
+					else
+						dsp_log_line("FMNT off");
+
+					if (formant_valley_enabled)
+						dsp_log_line("FVLY on %2d   cutting %5.1f%% of the passband"
+						             "   avg %+.2f dB   peak %+.2f dB",
+							formant_valley_level, pct_dn, -avg_dn, -fm_peak_dn);
+					else
+						dsp_log_line("FVLY off");
+
+					double rat = fm_blocks ? fm_ratio_sum / (double)fm_blocks : 0.0;
+
+					dsp_log_line("            speech gate %.2f   prominence spread %.2f dB"
+					             "   (thresholds: lift above %.2f, cut below %.2f)"
+					             "   %d bins",
+						gate, sigm, FMNT_DEAD_FRAC * sigm,
+						-FVLY_DEAD_FRAC * sigm, n);
+					dsp_log_line("            VAD ratio avg %.2f  max %.2f"
+					             "   (gate opens at %.2f, full at %.2f)",
+						rat, fm_ratio_max, FMNT_VAD_LO, FMNT_VAD_HI);
+
+					fm_blocks = fm_bins_total = fm_bins_up = fm_bins_dn = 0;
+					fm_sum_up = fm_sum_dn = fm_peak_up = fm_peak_dn = 0.0;
+					fm_gate_sum = 0.0;
+					fm_sigma_sum = 0.0;
+					fm_ratio_sum = 0.0;
+					fm_ratio_max = 0.0;
+					fm_last_report = now_fmnt;
+				}
+			}
 		}
 	}
 
@@ -1545,6 +1894,36 @@ static void rec_export_wav(int ch){
 	if (!copied)
 		printf("[REC] no USB stick found; the file is only in ~/sbitx/audio\n");
 }
+// Where a USB stick is mounted, if one is. Returns 1 and fills dir with the
+// first mounted volume found under /media/pi or /media/<user>; returns 0 if
+// there is none. Kept separate from rec_export_wav()'s own copy loop so that
+// adding the RX recorder could not disturb the voice keyer, which works.
+int find_usb_dir(char *dir, int len){
+	const char *user = getenv("USER");
+	char root[2][80];
+	snprintf(root[0], sizeof(root[0]), "/media/pi");
+	snprintf(root[1], sizeof(root[1]), "/media/%s", user ? user : "pi");
+	for (int r = 0; r < 2; r++){
+		DIR *d = opendir(root[r]);
+		if (!d) continue;
+		struct dirent *de;
+		while ((de = readdir(d))){
+			if (de->d_name[0] == '.') continue;
+			char cand[400];
+			snprintf(cand, sizeof(cand), "%s/%s", root[r], de->d_name);
+			// It must be writable, or the recording would fail silently
+			// after the operator had been told it was running.
+			if (access(cand, W_OK) == 0){
+				snprintf(dir, len, "%s", cand);
+				closedir(d);
+				return 1;
+			}
+		}
+		closedir(d);
+	}
+	return 0;
+}
+
 int rec_channel_selected = 0;                    // 0-4
 int rec_volume_level = 10;                       // 0-20, playback volume (10 = unity gain, matches "1 to 20 scale" convention with an explicit unity midpoint)
 int rec_active = 0;                              // currently recording?
@@ -3132,6 +3511,37 @@ void setup(){
 //	pf_debug = fopen("am_test.raw", "w");	
 }
 
+// Reports what the DSP actually believes, as opposed to what the panel thinks
+// it sent. Written into panel.log after every control change.
+//
+// This exists because "the control does nothing" has three causes that look
+// identical from the operator's chair: the command never arrived, it arrived
+// and was ignored, or it arrived and took effect but the feature is gated off
+// for a reason of its own. Guessing between them wasted an evening.
+void dsp_state_dump(char *buf, int len){
+	snprintf(buf, len,
+		"NR[%s %.0f] NB[%s %.0f] FMNT[%s %.0f] FVLY[%s %d] AINR[%d] "
+		"ABST[%s %.0f] NOTCH[%s %.0fHz] CONT[%s %.0fHz] "
+		"EQrx[%s %d,%d,%d,%d,%d,%d] EQtx[%s %d,%d,%d,%d,%d,%d] "
+		"mode=%d bypass=%d",
+		baseline_nr_enabled ? "on" : "OFF", nr_threshold,
+		noise_blanker_enabled ? "on" : "OFF", nb_threshold,
+		formant_protect_enabled ? "on" : "OFF", valley_atten,
+		formant_valley_enabled ? "on" : "OFF", formant_valley_level,
+		ai_nr_level,
+		audio_boost_enabled ? "on" : "OFF", audio_boost_level,
+		notch_enabled ? "on" : "OFF", notch_freq_hz,
+		contour_enabled ? "on" : "OFF", contour_freq_hz,
+		eq_rx.enabled ? "on" : "OFF",
+		eq_rx.gain_db[0], eq_rx.gain_db[1], eq_rx.gain_db[2],
+		eq_rx.gain_db[3], eq_rx.gain_db[4], eq_rx.gain_db[5],
+		eq_tx.enabled ? "on" : "OFF",
+		eq_tx.gain_db[0], eq_tx.gain_db[1], eq_tx.gain_db[2],
+		eq_tx.gain_db[3], eq_tx.gain_db[4], eq_tx.gain_db[5],
+		rx_list ? rx_list->mode : -1,
+		RX_DSP_BYPASS() ? 1 : 0);
+}
+
 void sdr_request(char *request, char *response){
 	char cmd[100], value[1000];
 
@@ -3238,7 +3648,7 @@ void sdr_request(char *request, char *response){
 	}
 	else if(!strcmp(cmd, "record")){
 		if (!strcmp(value, "off")){
-			fclose(pf_record);
+			wav_stop_writing(pf_record);   // patches the lengths, then closes
 			pf_record = NULL;
 		}
 		else
