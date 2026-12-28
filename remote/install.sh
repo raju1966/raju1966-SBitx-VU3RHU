@@ -13,6 +13,15 @@
 # =====================================================================
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# Inside the full repository this script is one step of ../install.sh, which
+# copies in the radio files it patches. Run on its own there, it would patch
+# the wrong files - so send the user to the right one.
+if [ -z "${SBITX_BUILD:-}" ] && [ -f "$HERE/../install.sh" ] && [ -f "$HERE/../restore.sh" ]; then
+  echo
+  echo "!!! This is one step of the full install. Run this instead:"
+  echo "    cd \"$(dirname "$HERE")\" && bash install.sh"
+  exit 1
+fi
 SRC="$HERE/files"; [ -f "$SRC/remote_mic.c" ] || SRC="$HERE"
 WEB="$HERE/web";   [ -f "$WEB/m.html" ]       || WEB="$HERE"
 DEST="$HOME/sbitx"
