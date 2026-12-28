@@ -2,7 +2,7 @@
 # =====================================================================
 #  sBitx v3 - VU3RHU custom build - ONE-COMMAND INSTALL
 #
-#      cd "$(dirname "$(ls -t ~/raju1966-SBitx-VU3RHU*/install.sh ~/raju1966-SBitx-VU3RHU*/*/install.sh 2>/dev/null | head -1)")" && bash install.sh
+#      D=$(ls -t ~/raju1966-SBitx-VU3RHU*/install.sh ~/raju1966-SBitx-VU3RHU*/raju1966-SBitx-VU3RHU*/install.sh 2>/dev/null | head -1); if [ -n "$D" ]; then cd "$(dirname "$D")" && bash install.sh; else echo "Installer folder not found in your home folder - copy raju1966-SBitx-VU3RHU into /home/pi first"; fi
 #
 #  That line finds this folder whatever it is called: raju1966-SBitx-VU3RHU
 #  (git clone), raju1966-SBitx-VU3RHU-main (GitHub's Download ZIP), or one

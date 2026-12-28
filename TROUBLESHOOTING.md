@@ -27,7 +27,7 @@ The installer backs up the radio by itself every time (folder and `.tar.gz` file
 
 | Situation | Do |
 |---|---|
-| Run the install again | `D=$(ls -t ~/raju1966-SBitx-VU3RHU*/install.sh ~/raju1966-SBitx-VU3RHU*/*/install.sh 2>/dev/null \| head -1); if [ -n "$D" ]; then cd "$(dirname "$D")" && bash install.sh; else echo "Installer folder not found in your home folder - copy raju1966-SBitx-VU3RHU into /home/pi first"; fi` |
+| Run the install again | `D=$(ls -t ~/raju1966-SBitx-VU3RHU*/install.sh ~/raju1966-SBitx-VU3RHU*/raju1966-SBitx-VU3RHU*/install.sh 2>/dev/null \| head -1); if [ -n "$D" ]; then cd "$(dirname "$D")" && bash install.sh; else echo "Installer folder not found in your home folder - copy raju1966-SBitx-VU3RHU into /home/pi first"; fi` |
 | Newer version from GitHub | In WinSCP delete the old `raju1966-SBitx-VU3RHU...` folder(s) in `/home/pi`, copy the new one in, run the install |
 | New SD card | Standard sBitx software, then the install, then `bash ~/sbitx-restore.sh --settings` |
 | Back to the earlier radio | `bash ~/sbitx-restore.sh` and pick the backup (the oldest is marked) |
