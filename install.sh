@@ -2,7 +2,11 @@
 # =====================================================================
 #  sBitx v3 - VU3RHU custom build - ONE-COMMAND INSTALL
 #
-#      cd ~/raju1966-SBitx-VU3RHU && bash install.sh
+#      cd "$(dirname "$(ls -t ~/raju1966-SBitx-VU3RHU*/install.sh ~/raju1966-SBitx-VU3RHU*/*/install.sh 2>/dev/null | head -1)")" && bash install.sh
+#
+#  That line finds this folder whatever it is called: raju1966-SBitx-VU3RHU
+#  (git clone), raju1966-SBitx-VU3RHU-main (GitHub's Download ZIP), or one
+#  nested inside another by Windows. If there are several, the newest wins.
 #
 #  Installs everything in this repository on the radio:
 #    - the DSP work (FMNT/FVLY, AINR, NRVL, NBVL, equaliser, bandwidth,
@@ -27,7 +31,7 @@ die(){ echo; echo "!!! $*"; exit 1; }
 
 # ---- checks -------------------------------------------------------------
 for f in sbitx.c sbitx_gtk.c ainr.c ainr.h usbaudio.c usbaudio.h Makefile \
-         freedv/rade/build_rade.sh freedv/rade/opus-1.6.1.tar.gz freedv/rade/rade-src-1.tar.xz freedv/rade/rade-src-2.tar.xz \
+         freedv/rade/build_rade.sh freedv/rade/parts/SHA256SUMS freedv/rade/parts/opus-1.6.1.tar.gz.00.part freedv/rade/parts/rade-src.tar.xz.00.part \
          freedv/Makefile.freedv freedv/freedv_ext.c freedv/freedv_ext.h \
          data/rnnoise_weights.bin remote/install.sh remote/files/remote_mic.c remote/web/m.html; do
   [ -f "$HERE/$f" ] || die "$f is missing from this folder - download the repository again."
@@ -66,7 +70,12 @@ if [ -n "$STICK" ] && [ -f "$TGZ" ]; then
 else
   echo "    stick  : none plugged in (optional - copy the .tar.gz to the laptop with WinSCP instead)"
 fi
-echo "    To go back to this version later:  bash ~/raju1966-SBitx-VU3RHU/restore.sh"
+# Fixed names in the home folder, so the commands in the manual work
+# whatever the installer folder is called and even after it is deleted.
+cp -f "$HERE/restore.sh" "$HOME/sbitx-restore.sh" 2>/dev/null
+rm -rf "$HOME/sbitx-fdv-check.new" && cp -r "$HERE/tools/sbitx-fdv-check" "$HOME/sbitx-fdv-check.new" 2>/dev/null \
+  && rm -rf "$HOME/sbitx-fdv-check" && mv "$HOME/sbitx-fdv-check.new" "$HOME/sbitx-fdv-check"
+echo "    To go back to this version later:  bash ~/sbitx-restore.sh"
 
 # ---- 2. realtime allowance for the AI noise reduction ---------------------------
 say "2/7  Realtime priority for AINR"
@@ -113,7 +122,7 @@ say "6/7  Remote operation, build and restart (a few minutes)"
 if ! SBITX_BUILD="$BUILD" bash "$HERE/remote/install.sh"; then
   echo
   echo "!!! The build did not finish. The radio program you had is still in place."
-  echo "    To go back to exactly what you had:  bash $HERE/restore.sh"
+  echo "    To go back to exactly what you had:  bash ~/sbitx-restore.sh"
   exit 1
 fi
 
@@ -129,5 +138,6 @@ say "DONE - build $BUILD"
 echo "  Radio:   running on its own screen"
 echo "  Remote:  https://$(hostname -I 2>/dev/null | awk '{print $1}'):8443/m.html   (then Ctrl-F5)"
 echo "  Backup:  $BACKUP  (and $BACKUP.tar.gz${STICK:+, and on $STICK})"
-echo "  Go back: bash ~/raju1966-SBitx-VU3RHU/restore.sh"
+echo "  Go back: bash ~/sbitx-restore.sh"
+echo "  Check FreeDV and RADE: cd ~/sbitx-fdv-check && bash check.sh"
 echo "  If a USB sound card is used, restart the Pi once:  sudo reboot"

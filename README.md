@@ -30,27 +30,48 @@ Built on https://github.com/afarhan/sbitx.
 * **One-command install**, automatic backup (on the Pi and a USB stick) and one-command restore
 
 ## Install - one command
-Needs the standard sBitx software in `~/sbitx`.
+Needs the standard HF Signals sBitx software already working in `~/sbitx`.
+The whole install takes 20-30 minutes on a Pi 4. Nothing is downloaded during it.
 
-1. Download this repository (**Code > Download ZIP**) and extract it on the laptop.
-2. Copy the folder `raju1966-SBitx-VU3RHU` to the radio's home folder with WinSCP
-   (see the manual, section 15).
-3. On the radio, in a terminal (or WinSCP's terminal):
+**Before you start:** plug a USB stick into the radio. The installer puts a backup of your
+present radio on it automatically.
+
+### Way 1 - from a Windows laptop (no internet needed on the radio)
+1. On this GitHub page click the green **Code** button, then **Download ZIP**.
+2. Right-click the downloaded `raju1966-SBitx-VU3RHU-main.zip`, choose **Extract All**, then
+   **Extract**. You get a folder `raju1966-SBitx-VU3RHU-main`; do not rename anything.
+3. Start **WinSCP** and log in to the radio (host `sbitx.local` or the radio's IP address,
+   user `pi`, protocol SFTP). The right-hand panel shows `/home/pi`.
+4. Drag the folder `raju1966-SBitx-VU3RHU-main` (the one that contains `install.sh`; if it
+   is inside another folder of the same name, take the inner one) into `/home/pi`.
+5. In WinSCP press **Ctrl+T** (Commands > Open Terminal), paste this line and press **Execute**:
 ```
-cd ~/raju1966-SBitx-VU3RHU && { [ -f install.sh ] || cd raju1966-SBitx-VU3RHU; } && bash install.sh
+D=$(ls -t ~/raju1966-SBitx-VU3RHU*/install.sh ~/raju1966-SBitx-VU3RHU*/*/install.sh 2>/dev/null | head -1); if [ -n "$D" ]; then cd "$(dirname "$D")" && bash install.sh; else echo "Installer folder not found in your home folder - copy raju1966-SBitx-VU3RHU into /home/pi first"; fi
 ```
-That one command does everything:
-* backs up your whole `~/sbitx` first: a folder and a single `.tar.gz` file on the Pi, and
-  the same file on a USB stick if one is plugged in
-* builds codec2 for FreeDV from the source bundled here (no download, no cmake)
-* builds RADE V1 and V2 from the RADE and Opus source bundled here (no download, no cmake)
-  and checks both decode on the Pi
-* installs the new radio files and the remote-operation page
-* builds the radio (no `make clean`: the working program is kept until the new one has built)
-  and restarts it
-* sets up HTTPS, which the browser needs before it allows the microphone
-Nothing is downloaded; it works on Debian Buster as well as later releases.
-The whole install takes about 20-30 minutes on a Pi 4, most of it RADE. It is safe to run again. If a USB sound card is used, restart the Pi once afterwards.
+6. Wait until the last lines say **DONE**. If a USB sound card is used, restart the Pi once
+   (`sudo reboot`).
+
+### Way 2 - on the radio itself (radio on the internet)
+Open a terminal on the radio and type:
+```
+cd ~ && git clone https://github.com/raju1966/raju1966-SBitx-VU3RHU.git
+D=$(ls -t ~/raju1966-SBitx-VU3RHU*/install.sh ~/raju1966-SBitx-VU3RHU*/*/install.sh 2>/dev/null | head -1); if [ -n "$D" ]; then cd "$(dirname "$D")" && bash install.sh; else echo "Installer folder not found in your home folder - copy raju1966-SBitx-VU3RHU into /home/pi first"; fi
+```
+
+### What the installer does
+1. Backs up your whole `~/sbitx` first: a folder and a single `.tar.gz` file in `/home/pi`,
+   and the file on the USB stick if one is plugged in
+2. Gives the AI noise reduction realtime priority
+3. Keeps a USB sound card at card number 5
+4. Builds codec2 for FreeDV from the source bundled here (no download, no cmake)
+5. Copies in the new radio files
+6. Adds remote operation, builds the radio (no `make clean`: the working program is kept until
+   the new one has built), restarts it and sets up HTTPS
+7. Builds RADE and RAD2 from the source bundled here, and checks both decode
+
+It works on Debian Buster as well as later releases, and it is safe to run again.
+The installer also puts `~/sbitx-restore.sh` and `~/sbitx-fdv-check` in the home folder, so the
+commands below work whatever the installer folder is called.
 
 ## Remote operation
 On the laptop, phone or tablet, on the same network as the radio, open
@@ -62,7 +83,7 @@ Press Ctrl-F5 after every update. See the manual, section 15.
 
 ## Check FreeDV and RADE on your radio
 ```
-cd ~/raju1966-SBitx-VU3RHU/tools/sbitx-fdv-check && bash check.sh
+cd ~/sbitx-fdv-check && bash check.sh
 ```
 Reports the operating system, whether the radio is built with codec2, a 700D / 700E / 1600
 loopback test, and whether RADE loads and keeps up in real time. It changes nothing.
@@ -76,9 +97,9 @@ bash standalone/install_standalone.sh
 | Situation | Do |
 |---|---|
 | Install stopped part way, or something is wrong | Run the same install command again. It is always safe. |
-| Newer version on GitHub | In WinSCP delete the old `raju1966-SBitx-VU3RHU` folder in `/home/pi`, copy the new one in, run the install command |
-| New SD card or new Pi | Standard sBitx software first, then the install command, then `bash ~/raju1966-SBitx-VU3RHU/restore.sh --settings` to bring back your settings, logbook and recordings |
-| Back to the earlier radio | `bash ~/raju1966-SBitx-VU3RHU/restore.sh`, then type the number of the backup (the oldest is marked "before your first install") |
+| Newer version on GitHub | In WinSCP delete the old `raju1966-SBitx-VU3RHU...` folder(s) in `/home/pi`, copy the new one in, run the install command |
+| New SD card or new Pi | Standard sBitx software first, then the install command, then `bash ~/sbitx-restore.sh --settings` to bring back your settings, logbook and recordings |
+| Back to the earlier radio | `bash ~/sbitx-restore.sh`, then type the number of the backup (the oldest is marked "before your first install") |
 
 Backups are made by the installer every time, before it changes anything: a folder and a
 `.tar.gz` file in `/home/pi`, and the file on a USB stick if one is plugged in. To keep one on

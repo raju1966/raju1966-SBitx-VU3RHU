@@ -19,7 +19,7 @@
 | Remote page does not open, or shows an old layout | Check `https://` and `:8443`, then press Ctrl+F5. Run the installer again if needed; it sets up HTTPS at the end. |
 | USBS / USBM on the remote page do not find the laptop's USB card | In Windows, Settings > System > Sound > the device > **Allow**. Then Ctrl+F5. |
 | Radio screen dark and no speaker | SCRN is off. Tap SCRN on the remote page. |
-| After a new SD card, settings and logbook are gone | `bash ~/raju1966-SBitx-VU3RHU/restore.sh --settings` (manual, section 2.3 C). |
+| After a new SD card, settings and logbook are gone | `bash ~/sbitx-restore.sh --settings` (manual, section 2.3 C). |
 
 ## Install again, update, or go back
 The installer backs up the radio by itself every time (folder and `.tar.gz` file in
@@ -27,10 +27,10 @@ The installer backs up the radio by itself every time (folder and `.tar.gz` file
 
 | Situation | Do |
 |---|---|
-| Run the install again | `cd ~/raju1966-SBitx-VU3RHU && { [ -f install.sh ] \|\| cd raju1966-SBitx-VU3RHU; } && bash install.sh` |
-| Newer version from GitHub | In WinSCP delete the old `raju1966-SBitx-VU3RHU` folder in `/home/pi`, copy the new one in, run the install |
-| New SD card | Standard sBitx software, then the install, then `bash ~/raju1966-SBitx-VU3RHU/restore.sh --settings` |
-| Back to the earlier radio | `bash ~/raju1966-SBitx-VU3RHU/restore.sh` and pick the backup (the oldest is marked) |
+| Run the install again | `D=$(ls -t ~/raju1966-SBitx-VU3RHU*/install.sh ~/raju1966-SBitx-VU3RHU*/*/install.sh 2>/dev/null \| head -1); if [ -n "$D" ]; then cd "$(dirname "$D")" && bash install.sh; else echo "Installer folder not found in your home folder - copy raju1966-SBitx-VU3RHU into /home/pi first"; fi` |
+| Newer version from GitHub | In WinSCP delete the old `raju1966-SBitx-VU3RHU...` folder(s) in `/home/pi`, copy the new one in, run the install |
+| New SD card | Standard sBitx software, then the install, then `bash ~/sbitx-restore.sh --settings` |
+| Back to the earlier radio | `bash ~/sbitx-restore.sh` and pick the backup (the oldest is marked) |
 
 Full steps: manual, sections 2.2 and 2.3.
 

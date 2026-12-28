@@ -60,8 +60,8 @@ repository as a whole, which is GPL-3.0.
   `freedv/codec2-main.zip` (from https://github.com/drowe67/codec2) and the radio links to it
   as a shared library.
 * **RADE** (https://github.com/freedv/rade_c): BSD 2-Clause. Its unmodified source is bundled
-  in `freedv/rade/rade-src-1.tar.xz` and `rade-src-2.tar.xz`, with its `LICENSE`.
-* **Opus 1.6.1** (Xiph.Org): BSD 3-Clause. The unmodified release `freedv/rade/opus-1.6.1.tar.gz`
+  in `freedv/rade/parts/rade-src.tar.xz.*.part` (one archive split into 8 MB parts), with its `LICENSE`.
+* **Opus 1.6.1** (Xiph.Org): BSD 3-Clause. The unmodified release `opus-1.6.1.tar.gz`, split into `freedv/rade/parts/opus-1.6.1.tar.gz.*.part`,
   is bundled, with its `COPYING`; the build raises one buffer size for RADE V2, as RADE's
   own build does.
 * **ft8_lib**: part of the upstream sBitx project, under its own licence.
